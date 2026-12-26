@@ -8,7 +8,7 @@ No build step and no server. Open the site, or serve this folder with any static
 
 - **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
 - **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
-- **Handwriting to text.** In a draft, press Handwrite and write anywhere on the page with a pen. The words go in at the cursor; a tap moves it, and a finger scrolls. On the website a small model (TrOCR small, Microsoft, MIT licence, about 95 MB, loaded once from Hugging Face and jsDelivr) reads it on your device. Inside Claude, Claude reads it.
+- **Handwriting to text.** In a draft, press Handwrite and write anywhere on the page with a pen. The words go in at the cursor; a tap moves it, and a finger scrolls. On the website a small model (PP-OCRv6 small, PaddlePaddle, Apache 2.0, about 25 MB with its runtime, loaded once from Hugging Face and jsDelivr) together with a word list reads it on your device. Inside Claude, Claude reads it.
 - **Hold to select.** With the pen on, hold it still on a word to select it, and move on to select more.
 - **Icons.** Drawn for this tool (icons.js). Point at one, or hold a finger or the pen on it, to see its name.
 - **Pronunciation.** American English in IPA from the CMU Pronouncing Dictionary, and a Listen button that uses the voice of your device.
@@ -17,7 +17,7 @@ No build step and no server. Open the site, or serve this folder with any static
 - **Search.** Papers from OpenAlex with citation counts, citing papers and references.
 - **Suggestions.** Papers connected with the one you read that are not in your library, ranked by shared sources. The page reads the reference lists of your own PDFs, so this also works without any service. Add them to your library and to Zotero.
 - **Reading aids.** Tap a citation to see which paper it is. A contents list jumps to tables, figures and sections. A to-read list takes a DOI, a link or a title.
-- **Writing.** Drafts with `@` for sources and saved passages, a LaTeX formula library for trade indices, gravity and CGE models, and export to Word with live Zotero citations, or to LaTeX.
+- **Writing.** Drafts with `@` for sources and saved passages, tables (merge and split cells, rows, columns, captions, sorting, paste from Excel), pictures, footnotes, find and replace, undo, a word goal, full screen, and a LaTeX formula library for trade indices, gravity and CGE models. Speak or write by hand, and it becomes text. Export to PDF, to Word with live Zotero citations, to LaTeX or to Markdown.
 - **Beside the draft.** A reference list that builds itself, a structure checklist for each section, and journals that may suit the paper, with Q level, H-index and Ministry points.
 - **Words.** A glossary of trade terms and a dictionary of 74,000 English words, 30,000 of them with Uzbek. Both are part of the page.
 - **EBSCO.** Opens your university's EBSCO in a new tab with your words filled in. You sign in there; the page never sees your password.
@@ -37,7 +37,7 @@ Keys stay in the browser where you typed them. They are not in backups or sync. 
 
 ## Services used
 
-OpenAlex, Zotero, Claude API, LanguageTool, dictionaryapi.dev and MyMemory (only for words that the built-in dictionary lacks), and the libraries PDF.js, KaTeX and ExcelJS from public CDNs. Each is contacted only when you use the feature that needs it. Fonts load from Google Fonts.
+OpenAlex, Zotero, Claude API, LanguageTool, dictionaryapi.dev and MyMemory (only for words that the built-in dictionary lacks), and the libraries PDF.js, KaTeX, ExcelJS, pdf-lib (MIT), fontkit (MIT) and ONNX Runtime (MIT) from public CDNs, and for handwriting the model PP-OCRv6 small by PaddlePaddle (Apache 2.0, about 25 MB with its runtime, kept on the device) from Hugging Face. Each is contacted only when you use the feature that needs it. Fonts load from Google Fonts. The PDF export uses the fonts in `fonts/`: STIX Two (SIL Open Font License) and the KaTeX fonts (MIT and SIL Open Font License, see the files there).
 
 The Q levels and H-index of journals (SCImago Journal Rank) and the points of the Polish Ministry come from the official files that you load yourself. Both lists have an Update button under Settings and in the Journals tab: download the newest official file and choose it there.
 

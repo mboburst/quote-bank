@@ -128,4 +128,4 @@ async function save(filename,data){if(!saver){toast('Saving files is not availab
 const lib=src=>lib[src]||(lib[src]=new Promise((ok,no)=>document.head.append(h('script',{src,onload:ok,onerror(){delete lib[src];no(new Error('load'))}}))));
 
 // what the writing desk (desk/) may use from here
-window.QB={S,put,drop,setting,save,toast,newId,saveRefs,tidyRef,aiMsg,get ask(){return ask},net:!!HOST};
+window.QB={S,lib,put,drop,setting,save,toast,newId,saveRefs,tidyRef,aiMsg,get ask(){return ask},net:!!HOST};

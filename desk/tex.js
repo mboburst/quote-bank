@@ -14,6 +14,8 @@ export function loadTex() {
 const OPT = { trust: false, strict: 'ignore', maxSize: 30, maxExpand: 500 };
 /** The reason a formula cannot be read, or '' when it is fine. */
 export function texError(tex) { try { K.renderToString(tex, { ...OPT, output: 'mathml', throwOnError: true }); return ''; } catch (e) { return e.message.replace(/^KaTeX parse error:\s*/, ''); } }
+/** Formula as HTML for the PDF sheet, without the hidden MathML copy. */
+export const texHtml = (tex, display) => K.renderToString(tex, { ...OPT, output: 'html', displayMode: display, throwOnError: false, errorColor: '#000' });
 export function draw(host, tex, display) {
   const root = host.shadowRoot || host.attachShadow({ mode: 'open' }); root.adoptedStyleSheets = [css]; const box = document.createElement('span');
   K.render(tex, box, { ...OPT, displayMode: display, throwOnError: false, errorColor: '#c2410c' }); root.replaceChildren(box);

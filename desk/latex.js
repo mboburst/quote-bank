@@ -3,6 +3,7 @@ import { get, settings } from './store.js';
 import { authors, year, who } from './refs.js';
 import { sanitize } from './util.js';
 import { zip } from './docxout.js';
+import { grid } from './table.js';
 
 const M = s => `\\ensuremath{${s}}`, GREEK = 'α alpha β beta γ gamma δ delta ε varepsilon ζ zeta η eta θ theta ι iota κ kappa λ lambda μ mu ν nu ξ xi π pi ρ rho σ sigma τ tau υ upsilon φ varphi χ chi ψ psi ω omega Γ Gamma Δ Delta Θ Theta Λ Lambda Ξ Xi Π Pi Σ Sigma Φ Phi Ψ Psi Ω Omega'.split(' ');
 const CH = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '#': '\\#', '%': '\\%', _: '\\_', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\u00a0': '~', '\u202f': '\\,', '\u2009': '\\,', '\u200b': '', '\u00ad': '\\-', '\u2011': '-', '\ufeff': '', '−': M('-'), '×': M('\\times'), '÷': M('\\div'), '±': M('\\pm'), '≤': M('\\leq'), '≥': M('\\geq'), '≠': M('\\neq'), '≈': M('\\approx'), '→': M('\\rightarrow'), '←': M('\\leftarrow'), '↔': M('\\leftrightarrow'), '⇒': M('\\Rightarrow'), '∑': M('\\sum'), '∏': M('\\prod'), '√': M('\\surd'), '∞': M('\\infty'), '∈': M('\\in'), '·': M('\\cdot'), '°': '\\textdegree{}', '€': '\\texteuro{}', '•': '\\textbullet{}', '…': '\\ldots{}', '²': '\\textsuperscript{2}', '³': '\\textsuperscript{3}', '¹': '\\textsuperscript{1}', 'µ': M('\\mu') };
@@ -13,7 +14,7 @@ const LANG = { 'en-GB': 'british', 'en-US': 'american', pl: 'polish', 'pl-PL': '
 
 /** Returns {tex, bib, images, odd}; odd lists characters that a standard LaTeX setup may not know. */
 export function buildLatex(title, html) {
-  const root = sanitize(html), cited = new Map(), images = [], odd = new Set(); let cyr = false, comments = 0;
+  const root = sanitize(html), cited = new Map(), images = [], odd = new Set(); let cyr = false, comments = 0, rowsp = false;
   const esc = s => { s = s.normalize('NFC').replace(/[\u1d62-\u1d6a\u2090-\u209c\u2c7c]+/g, c => `\u0002${c.normalize('NFKD')}\u0003`).replace(/[\u02b0-\u02b8\u1d2c-\u1d61\u2071\u207f]+/g, c => `\u0001${c.normalize('NFKD')}\u0003`).replace(/[\\{}$&#%_~^\u00a0\u00ad\u00b0-\u00b9\u00d7\u00f7\u0370-\u03ff\u2009\u200b\u2011\u2022\u2026\u202f\u2070-\u209f\u20ac\u2190-\u22ff\ufeff]/g, c => { if (c in CH) return CH[c]; if (c.charCodeAt(0) > 0x2ff) odd.add(c); return c; }).replace(/[\u0400-\u04ff]+(?:[\s-]+[\u0400-\u04ff]+)*/g, c => { cyr = true; return `{\\fontencoding{T2A}\\selectfont ${c}}`; }).replace(/\u0002/g, '\\textsubscript{').replace(/\u0001/g, '\\textsuperscript{').replace(/\u0003/g, '}'); for (const c of s) if (c.codePointAt(0) > 0x24f && !/[\u0400-\u04ff\u2013\u2014\u2018-\u201e]/.test(c)) odd.add(c); return s; };
   const url = u => u.replace(/[%#&{}\\]/g, c => '\\' + c).replace(/~/g, '\\string~');
 
@@ -25,13 +26,13 @@ export function buildLatex(title, html) {
   };
   const inl = n => [...n.childNodes].map(c => {
     if (c.nodeType === 3) return esc(c.data.replace(/\s*\n\s*/g, ' ')); const t = c.tagName;
-    if (c.classList.contains('cite')) return cite(c); if (c.classList.contains('math')) return math(c);
+    if (c.classList.contains('cite')) return cite(c); if (c.classList.contains('math')) return math(c); if (c.classList.contains('fn')) return `\\footnote{${esc(c.dataset.note)}}`;
     if (t === 'BR') return '\\newline\n'; if (t === 'IMG') return image(c); const s = inl(c); if (!s.trim()) return s;
     const wrap = cmd => s.replace(/^(\s*)([\s\S]*?)(\s*)$/, (_, a, b, z) => `${a}\\${cmd}{${b}}${z}`);
-    return { B: 'textbf', STRONG: 'textbf', I: 'emph', EM: 'emph', U: 'underline', SUP: 'textsuperscript', SUB: 'textsubscript' }[t] ? wrap({ B: 'textbf', STRONG: 'textbf', I: 'emph', EM: 'emph', U: 'underline', SUP: 'textsuperscript', SUB: 'textsubscript' }[t]) : t === 'A' ? `\\href{${url(c.href)}}{${s}}` : s;
+    return { B: 'textbf', STRONG: 'textbf', I: 'emph', EM: 'emph', U: 'underline', S: 'sout', SUP: 'textsuperscript', SUB: 'textsubscript' }[t] ? wrap({ B: 'textbf', STRONG: 'textbf', I: 'emph', EM: 'emph', U: 'underline', S: 'sout', SUP: 'textsuperscript', SUB: 'textsubscript' }[t]) : t === 'A' ? `\\href{${url(c.href)}}{${s}}` : s;
   }).join('');
   const math = c => { const t = c.dataset.tex; if (!c.dataset.display) return `$${t}$`; const env = c.dataset.num ? 'equation' : 'equation*'; return `\n\\begin{${env}}\n  ${t}\n\\end{${env}}\n`; };
-  function image(im) { const m = im.src.match(/^data:image\/(png|jpeg);base64,(.*)$/); if (!m) { comments++; return '\n% A picture in a format LaTeX cannot read was left out here.\n'; } const f = `figure${images.length + 1}.${m[1] === 'png' ? 'png' : 'jpg'}`; images.push([f, Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))]); return `\n\\begin{center}\n  \\includegraphics[width=\\linewidth,height=0.8\\textheight,keepaspectratio]{${f}}\n\\end{center}\n`; }
+  function image(im, cap) { const m = im.src.match(/^data:image\/(png|jpeg);base64,(.*)$/); if (!m) { comments++; return '\n% A picture in a format LaTeX cannot read was left out here.\n'; } const f = `figure${images.length + 1}.${m[1] === 'png' ? 'png' : 'jpg'}`; images.push([f, Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))]); const w = { s: '0.4', m: '0.7' }[im.dataset.w] || '', g = `  \\includegraphics[width=${w}\\linewidth,height=0.8\\textheight,keepaspectratio]{${f}}\n`; return cap == null ? `\n\\begin{center}\n${g}\\end{center}\n` : `\\begin{figure}[htbp]\n  \\centering\n${g}  \\caption{${cap}}\n\\end{figure}`; }
 
   /* headings numbered by hand become real numbered sections, but only if LaTeX would give the same numbers */
   const heads = [...root.querySelectorAll('h1,h2,h3,h4')], NUM = /^\s*(\d+(?:\.\d+)*)\.?\s+(?=\S)/, cnt = [0, 0, 0, 0], manual = heads.filter(x => NUM.test(x.textContent));
@@ -39,17 +40,17 @@ export function buildLatex(title, html) {
   const SEC = ['section', 'subsection', 'subsubsection', 'paragraph'];
   const heading = x => { const own = NUM.test(x.textContent), star = manual.length && !(own && agree); let s = inl(x).trim(); if (own && agree) s = s.replace(NUM, ''); return s ? `\\${SEC[x.tagName[1] - 1]}${star ? '*' : ''}{${s}}` : ''; };
   function table(t) {
-    const rows = [...t.querySelectorAll('tr')], grid = []; rows.forEach((r, i) => { grid[i] ||= []; let j = 0; for (const c of r.children) { while (grid[i][j]) j++; const w = c.colSpan || 1; for (let a = 0; a < (c.rowSpan || 1) && i + a < rows.length; a++) for (let b = 0; b < w; b++) (grid[i + a] ||= [])[j + b] = { c: a || b ? null : c, w: b ? 0 : w }; j += w; } });
-    const n = Math.max(1, ...grid.map(r => r.length)), p = w => `p{\\dimexpr ${(w / n).toFixed(4)}\\linewidth-2\\tabcolsep\\relax}`;
-    const line = r => Array.from({ length: n }, (_, j) => r[j]).map(g => !g ? '' : g.w === 0 ? null : g.w > 1 ? `\\multicolumn{${g.w}}{>{\\raggedright\\arraybackslash}${p(g.w)}}{${g.c ? inl(g.c).trim() : ''}}` : g.c ? inl(g.c).trim() : '').filter(s => s !== null).join(' & ') + ' \\\\';
-    const [first, ...rest] = grid.map(line); return `{\\small\\singlespacing\n\\begin{longtable}{@{}*{${n}}{>{\\raggedright\\arraybackslash}${p(1)}}@{}}\n\\toprule\n${rest.length ? `${first}\n\\midrule\n\\endhead\n${rest.join('\n')}` : first}\n\\bottomrule\n\\end{longtable}}`;
+    const { g, n } = grid(t); if (!n) return ''; const p = w => `p{\\dimexpr ${(w / n).toFixed(4)}\\linewidth-2\\tabcolsep\\relax}`, AL = { c: '\\centering', r: '\\raggedleft' };
+    const cell = s => { let x = tidy(inl(s.c)); if (s.c.tagName === 'TH' && x) x = `\\textbf{${x}}`; if (s.h > 1) { rowsp = true; x = `\\multirow[t]{${s.h}}{=}{${x}}`; } const al = AL[s.c.dataset.al]; return al && s.w === 1 && x ? `${al}\\arraybackslash ${x}` : x; };
+    const line = (r, i) => { const out = []; for (let j = 0; j < n;) { const s = r[j]; if (!s) { out.push(''); j++; continue; } const own = s.top === i ? cell(s) : ''; out.push(s.w > 1 ? `\\multicolumn{${s.w}}{>{${AL[s.c.dataset.al] || '\\raggedright'}\\arraybackslash}${p(s.w)}}{${own}}` : own); j += s.w; } return out.join(' & ') + ' \\\\'; };
+    const cap = t.caption ? `\\caption{${inl(t.caption).trim()}}\\\\\n` : '', [first, ...rest] = g.map(line), split = rest.length && !g[0].some(s => s?.h > 1); return `{\\small\\singlespacing\n\\begin{longtable}{@{}*{${n}}{>{\\raggedright\\arraybackslash}${p(1)}}@{}}\n${cap}\\toprule\n${split ? `${first}\n\\midrule\n\\endhead\n${rest.join('\n')}` : [first, ...rest].join('\n')}\n\\bottomrule\n\\end{longtable}}`;
   }
   const tidy = s => s.replace(/(?:\\newline\n)+$/, '').replace(/^\s+|\s+$/g, '').replace(/\n{2,}/g, '\n');
   const block = n => {
     if (n.nodeType === 3) return tidy(esc(n.data)); const t = n.tagName;
-    if (/^H[1-4]$/.test(t)) return heading(n); if (t === 'TABLE') return table(n);
+    if (/^H[1-4]$/.test(t)) return heading(n); if (t === 'TABLE') return table(n); if (t === 'HR') return '\\clearpage'; if (t === 'FIGURE') { const im = n.querySelector('img'), c = n.querySelector('figcaption'); return im ? image(im, c ? inl(c).trim() : '') : ''; }
     if (t === 'UL' || t === 'OL') { const env = t === 'UL' ? 'itemize' : 'enumerate', it = [...n.children].map(li => { const sub = [...li.children].filter(c => /^[UO]L$/.test(c.tagName)); sub.forEach(s => s.remove()); return `  \\item ${tidy(inl(li)).replace(/^\[/, '{[}')}` + sub.map(s => '\n' + block(s)).join(''); }); return it.length ? `\\begin{${env}}\n${it.join('\n')}\n\\end{${env}}` : ''; }
-    if (t === 'BLOCKQUOTE') return `\\begin{quote}\n${tidy(inl(n))}\n\\end{quote}`; return tidy(inl(n));
+    if (t === 'BLOCKQUOTE') return `\\begin{quote}\n${tidy(inl(n))}\n\\end{quote}`; const s = tidy(inl(n)), env = { c: 'center', r: 'flushright' }[n.dataset?.al]; return env && s ? `\\begin{${env}}\n${s}\n\\end{${env}}` : s;
   };
   const body = [...root.childNodes].map(block).filter(Boolean).join('\n\n'), ttl = esc(title || 'Untitled'), me = esc(settings().name || ''), entries = [...cited].map(([id, k]) => bibEntry(get('refs', id), k)), lang = LANG[settings().lang] || 'british'; if (/[\u0400-\u04ff]/.test(entries.join(''))) cyr = true;
   const tex = `\\documentclass[12pt,a4paper]{article}
@@ -65,7 +66,8 @@ export function buildLatex(title, html) {
 \\usepackage{csquotes}
 \\usepackage[margin=2.5cm]{geometry}
 \\usepackage${cyr ? '[expansion=false]' : ''}{microtype}
-\\usepackage{setspace,graphicx,array,booktabs,longtable}
+\\usepackage{setspace,graphicx,array,booktabs,longtable${rowsp ? ',multirow' : ''}}
+\\usepackage[normalem]{ulem}
 \\usepackage{amsmath,amssymb}
 ${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n` : ''}\\usepackage[hidelinks]{hyperref}
 \\onehalfspacing

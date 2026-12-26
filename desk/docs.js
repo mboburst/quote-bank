@@ -22,13 +22,18 @@ const nodeHtml = n => {
   if (n.b) s = `<b>${s}</b>`; if (n.i) s = `<i>${s}</i>`;
   return n.href ? `<a href="${esc(n.href)}">${s}</a>` : s;
 };
+/** Word marks a cell that goes down over several rows in each of those rows. */
+function tableHtml(rows) {
+  const pos = rows.map(r => { let j = 0; return r.map(c => { const at = j; j += c.w || 1; return at; }); });
+  return rows.map((r, i) => '<tr>' + r.map((c, k) => { if (c.v === 'continue') return ''; let n = 1; if (c.v === 'restart') while (rows[i + n]?.some((d, m) => d.v === 'continue' && pos[i + n][m] === pos[i][k])) n++; return `<td${c.w > 1 ? ` colspan="${c.w}"` : ''}${n > 1 ? ` rowspan="${n}"` : ''}>${c.map(pHtml).join('<br>')}</td>`; }).join('') + '</tr>').join('');
+}
 const pHtml = p => p.nodes.map(nodeHtml).join('');
 export function toHtml(blocks) {
   let out = '', list = '';
   for (const b of blocks) {
     const l = b.k === 'p' && !b.level ? b.li || '' : '';
     if (l !== list) { if (list) out += `</${list}>`; if (l) out += `<${l}>`; list = l; }
-    if (b.k === 't') { out += '<table>' + b.rows.map(r => '<tr>' + r.map(c => `<td>${c.map(pHtml).join('<br>')}</td>`).join('') + '</tr>').join('') + '</table>'; continue; }
+    if (b.k === 't') { out += '<table>' + tableHtml(b.rows) + '</table>'; continue; }
     if (b.toc) continue;
     const inner = pHtml(b); if (!inner.trim()) continue;
     const tag = l ? 'li' : b.level === -1 ? 'h1' : b.level ? 'h' + Math.min(b.level, 4) : 'p';
@@ -136,7 +141,7 @@ export async function readDocx(buf) {
   (function walk(n) {
     for (const c of n.children) {
       if (c.localName === 'p') blocks.push(para(c));
-      else if (c.localName === 'tbl') blocks.push({ k: 't', rows: kids(c, 'tr').map(r => [...r.children].flatMap(x => x.localName === 'tc' ? [x] : x.localName === 'sdt' ? kids(kid(x, 'sdtContent'), 'tc') : []).map(paras)) });
+      else if (c.localName === 'tbl') blocks.push({ k: 't', rows: kids(c, 'tr').map(r => [...r.children].flatMap(x => x.localName === 'tc' ? [x] : x.localName === 'sdt' ? kids(kid(x, 'sdtContent'), 'tc') : []).map(tc => { const c = paras(tc), pr = kid(tc, 'tcPr'), v = kid(pr, 'vMerge'); c.w = +val(kid(pr, 'gridSpan')) || 1; if (v) c.v = val(v) === 'restart' ? 'restart' : 'continue'; return c; })) });
       else if (c.localName === 'sdt') walk(kid(c, 'sdtContent'));
     }
   })(doc.documentElement.children[0].localName === 'body' ? doc.documentElement.children[0] : kid(doc.documentElement, 'body'));

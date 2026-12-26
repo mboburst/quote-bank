@@ -43,6 +43,15 @@ const ICONS = {
   link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 6 6l1-1',
   note: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h5', quote: 'M5 7h5v5c0 3-2 5-4 5M14 7h5v5c0 3-2 5-4 5', bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', sync: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',
+  undo: 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2', redo: 'M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h2', down: 'M7 10l5 5 5-5', up: 'M7 14l5-5 5 5', more: 'M5 12h.01M12 12h.01M19 12h.01',
+  ul: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01', ol: 'M10 6h10M10 12h10M10 18h10M4 4.5l1.5-1v5M4 11.5c.5-1 2.5-.8 2 .7L4 15h2.5M4 17.5h2.2L5 19c1.8 0 1.5 2.5-1 2', indent: 'M4 5h16M11 10h9M11 14h9M4 19h16M4 9.5L7 12l-3 2.5', outdent: 'M4 5h16M11 10h9M11 14h9M4 19h16M7 9.5L4 12l3 2.5',
+  al: 'M4 6h16M4 10h10M4 14h16M4 18h10', ac: 'M4 6h16M7 10h10M4 14h16M7 18h10', ar: 'M4 6h16M10 10h10M4 14h16M10 18h10', aj: 'M4 6h16M4 10h16M4 14h16M4 18h16',
+  at: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM16 8v5.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.6 7.2', sigma: 'M18 5H6l6 7-6 7h12M18 5v2M18 17v2', table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14M15 5v14', image: 'M4 5h16v14H4zM4 16l4.5-4.5 4 4L15.5 13l4.5 4M15.5 9h.01',
+  foot: 'M4 6h9M4 10h9M4 19h16M17 5l2-1.5V11M4 14h6', omega: 'M5 19h4v-2.5a6.5 6.5 0 1 1 6 0V19h4', brk: 'M6 9V4h12v5M6 15v5h12v-5M3 12h2M8 12h2M13 12h2M18 12h3', toc: 'M4 6h16M8 11h12M8 16h12M4 11h.01M4 16h.01', listen: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9.3a4 4 0 0 1 0 5.4M18 6.8a7.5 7.5 0 0 1 0 10.4', stop: 'M7 7h10v10H7z', mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6', pen: 'M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3M12 20h8',
+  max: 'M9.5 4H4v5.5M14.5 4H20v5.5M20 14.5V20h-5.5M4 14.5V20h5.5', min: 'M4 9.5h5.5V4M20 9.5h-5.5V4M14.5 20v-5.5H20M9.5 20v-5.5H4', strike: 'M4 12h16M16.5 7.5C16 5.5 14 5 12 5c-2.5 0-4.5 1.2-4.5 3.3M7.5 16c.4 2 2.3 3 4.5 3 2.7 0 4.5-1.3 4.5-3.3', sup: 'M4 8l8 10M12 8L4 18M15.5 5.5c.3-2 4-2 4 0 0 1.5-4 2-4 4h4.2', sub: 'M4 5l8 10M12 5L4 15M15.5 15.5c.3-2 4-2 4 0 0 1.5-4 2-4 4h4.2', clean: 'M6 5h12M12 5l-2 9M5 19h7M15 15l5 5M20 15l-5 5',
+  rowup: 'M4 12h16v8H4zM12 12v8M12 3v6M9 6h6', rowdown: 'M4 4h16v8H4zM12 4v8M12 15v6M9 18h6', colleft: 'M12 4h8v16h-8zM12 12h8M3 12h6M6 9v6', colright: 'M4 4h8v16H4zM4 12h8M15 12h6M18 9v6', rowdel: 'M4 4h16v7H4zM12 4v7M9.5 14.5l5 5M14.5 14.5l-5 5', coldel: 'M4 4h7v16H4zM4 12h7M14.5 9.5l5 5M19.5 9.5l-5 5',
+  merge: 'M4 5h16v14H4zM7 12h3.5M17 12h-3.5M8.5 9.5L11 12l-2.5 2.5M15.5 9.5L13 12l2.5 2.5', split: 'M4 5h16v14H4zM12 5v14M9.5 12H6M14.5 12H18', head: 'M4 5h16v14H4zM4 10h16M10 10v9M15 10v9M6.5 7.5h11', caption: 'M4 4h16M4 8h9M4 12h16v8H4zM12 12v8', look: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z', grid: 'M4 5h16v14H4zM4 12h16M12 5v14', rules: 'M4 5h16M4 10h16M4 19h16',
+  az: 'M7 5v14M4 16l3 3 3-3M13 6h4M13 11h5.5M13 16h7', za: 'M7 5v14M4 16l3 3 3-3M13 6h7M13 11h5.5M13 16h4', pdf: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6', copy: 'M9 8h11v12H9zM15 8V4H4v12h5', text: 'M5 6V4h14v2M12 4v16M9 20h6', twin: 'M8 7h11v13H8zM5 17V4h10',
   spark: 'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z', book: 'M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2ZM12 6v14', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5',
 };
 export function icon(name) {
@@ -89,7 +98,20 @@ export function inline(text) {
   return out;
 }
 
-const OK_TAGS = new Set('P H1 H2 H3 H4 UL OL LI B STRONG I EM U SUB SUP BR BLOCKQUOTE TABLE THEAD TBODY TR TD TH A IMG SPAN'.split(' '));
+const OK_TAGS = new Set('P H1 H2 H3 H4 UL OL LI B STRONG I EM U SUB SUP BR BLOCKQUOTE TABLE CAPTION THEAD TBODY TR TD TH A IMG FIGURE FIGCAPTION S HR SPAN'.split(' '));
+const AL_TAGS = /^(P|H[1-4]|LI|TD|TH|BLOCKQUOTE)$/;
+/** A footnote: the number stands in the text, its words are kept with it. */
+export function noteSpan(text) { const s = document.createElement('span'); s.className = 'fn'; s.contentEditable = 'false'; s.dataset.note = String(text).trim().slice(0, 4000); s.textContent = '1'; return s; }
+/** A list inside a list belongs to the point before it. */
+export function nest(root) { for (const l of root.querySelectorAll('ul > ul, ul > ol, ol > ul, ol > ol')) { const p = l.previousElementSibling; if (p?.tagName === 'LI') p.append(l); else { const li = document.createElement('li'); l.before(li); li.append(...l.childNodes); l.remove(); } } }
+const BLOCK = 'ul,ol,table,p,h1,h2,h3,h4,blockquote,figure,hr';
+/** The browser puts lists inside paragraphs and beside list points. This puts them where they belong and keeps the cursor. */
+export function settle(root) {
+  const bad = [...root.querySelectorAll('p')].filter(p => [...p.children].some(c => c.matches(BLOCK))); if (!bad.length && !root.querySelector('ul > ul, ul > ol, ol > ul, ol > ol')) return;
+  const s = getSelection(), a = s.rangeCount && root.contains(s.anchorNode) ? [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] : null;
+  for (const p of bad) { let q = null; for (const n of [...p.childNodes]) { if (n.nodeType === 1 && n.matches(BLOCK)) { q = null; p.before(n); } else if (q || n.nodeType !== 3 || n.data.replace(/[\s\u200b]/g, '')) { if (!q) p.before(q = document.createElement('p')); q.append(n); } } p.remove(); }
+  nest(root); if (a && a[0].isConnected && a[2].isConnected) s.setBaseAndExtent(...a);
+}
 /** Whitelist sanitiser for pasted, imported and synced HTML. */
 export function sanitize(html) {
   const src = new DOMParser().parseFromString(html, 'text/html').body;
@@ -99,7 +121,8 @@ export function sanitize(html) {
       const own = n.nodeType === 1 && n.matches('span.math[data-tex]'), web = !own && n.nodeType === 1 && n.matches('.katex, math') && n.querySelector('annotation[encoding="application/x-tex"]');
       if (own || web) { to.append(mathSpan(own ? n.dataset.tex : web.textContent, own ? n.dataset.display : n.closest('.katex-display, [display=block]'), n.dataset?.num)); continue; }
       if (n.nodeType !== 1 || ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'SVG', 'MATH', 'HEAD', 'TITLE'].includes(n.tagName.toUpperCase())) continue;
-      const tag = n.tagName === 'DIV' ? 'P' : n.tagName;
+      const tag = { DIV: 'P', STRIKE: 'S', DEL: 'S' }[n.tagName] || n.tagName;
+      if (n.matches('span.fn[data-note]')) { to.append(noteSpan(n.dataset.note)); continue; }
       const isCite = n.tagName === 'SPAN' && n.classList.contains('cite');
       if (!OK_TAGS.has(tag) || (tag === 'SPAN' && !isCite) || (n.tagName === 'DIV' && n.querySelector('p,div,ul,ol,table,h1,h2,h3'))) { walk(n, to); continue; }
       const el = document.createElement(tag);
@@ -109,12 +132,14 @@ export function sanitize(html) {
         el.textContent = n.textContent; to.append(el); continue;
       }
       if (tag === 'A') { const u = safeUrl(n.getAttribute('href') || ''); if (!u) { walk(n, to); continue; } el.href = u; el.target = '_blank'; el.rel = 'noopener'; }
-      if (tag === 'IMG') { const s = n.getAttribute('src') || ''; if (!/^data:image\/(png|jpeg|gif|webp);base64,/.test(s)) continue; el.src = s; el.alt = n.getAttribute('alt') || ''; }
+      if (tag === 'IMG') { const s = n.getAttribute('src') || ''; if (!/^data:image\/(png|jpeg|gif|webp);base64,/.test(s)) continue; el.src = s; el.alt = n.getAttribute('alt') || ''; if (/^[sm]$/.test(n.dataset.w)) el.dataset.w = n.dataset.w; }
+      const al = n.dataset.al || { center: 'c', right: 'r', justify: 'j' }[n.style.textAlign || n.getAttribute('align')]; if (/^[crj]$/.test(al) && AL_TAGS.test(tag)) el.dataset.al = al;
+      if (tag === 'TABLE' && n.dataset.look === 'journal') el.dataset.look = 'journal';
       if (tag === 'TD' || tag === 'TH') for (const a of ['colspan', 'rowspan']) if (/^\d+$/.test(n.getAttribute(a) || '')) el.setAttribute(a, n.getAttribute(a));
       walk(n, el); to.append(el);
     }
   };
-  const out = document.createElement('div'); walk(src, out);
+  const out = document.createElement('div'); walk(src, out); nest(out);
   return out;
 }
 

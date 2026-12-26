@@ -3,13 +3,15 @@ import { get, settings } from './store.js';
 import { apaParts, citeText, sortKey, suffixes, toCsl } from './refs.js';
 import { sanitize } from './util.js';
 import { omml } from './tex.js';
+import { grid } from './table.js';
+import { numberOf } from './textout.js';
 
 const x = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const run = (t, f = {}) => t ? `<w:r>${f.b || f.i || f.link ? `<w:rPr>${f.b ? '<w:b/>' : ''}${f.i ? '<w:i/>' : ''}${f.link ? '<w:color w:val="0B7285"/><w:u w:val="single"/>' : ''}</w:rPr>` : ''}${t.split('\n').map(l => `<w:t xml:space="preserve">${x(l)}</w:t>`).join('<w:br/>')}</w:r>` : '';
+const run = (t, f = {}) => t ? `<w:r>${f.b || f.i || f.s || f.u || f.va || f.link ? `<w:rPr>${f.b ? '<w:b/>' : ''}${f.i ? '<w:i/>' : ''}${f.s ? '<w:strike/>' : ''}${f.link ? '<w:color w:val="0B7285"/>' : ''}${f.link || f.u ? '<w:u w:val="single"/>' : ''}${f.va ? `<w:vertAlign w:val="${f.va}"/>` : ''}</w:rPr>` : ''}${t.split('\n').map(l => `<w:t xml:space="preserve">${x(l)}</w:t>`).join('<w:br/>')}</w:r>` : '';
 const fld = t => `<w:r><w:fldChar w:fldCharType="${t}"/></w:r>`;
 
 export function buildDocx(title, html) {
-  const root = sanitize(html), cited = new Map(), rels = [], media = [], uid = settings().zuid;
+  const root = sanitize(html), cited = new Map(), rels = [], media = [], notes = [], nums1 = numberOf(root), uid = settings().zuid;
   for (const c of root.querySelectorAll('span.cite')) for (const id of (c.dataset.refs || '').split(' ')) { const r = get('refs', id); if (r) cited.set(id, r); }
   const sfx = suffixes([...cited.values()]);
   // sources that are not in Zotero carry their own details, which Zotero uses for the citation and the list
@@ -23,10 +25,11 @@ export function buildDocx(title, html) {
   };
   const inl = (n, f = {}) => [...n.childNodes].map(c => {
     if (c.nodeType === 3) return run(c.data, f); const t = c.tagName;
+    if (c.classList.contains('fn')) return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${notes.push(c.dataset.note)}"/></w:r>`;
     if (c.classList.contains('cite')) return cite(c); if (c.classList.contains('math')) return math(c); if (t === 'BR') return '<w:r><w:br/></w:r>';
     if (t === 'IMG') return image(c);
     if (t === 'A') { rels.push(`<Relationship Id="rL${rels.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(c.href)}" TargetMode="External"/>`); return `<w:hyperlink r:id="rL${rels.length}">${run(c.textContent, { ...f, link: 1 })}</w:hyperlink>`; }
-    return inl(c, { ...f, b: f.b || t === 'B' || t === 'STRONG', i: f.i || t === 'I' || t === 'EM' });
+    return inl(c, { ...f, b: f.b || t === 'B' || t === 'STRONG', i: f.i || t === 'I' || t === 'EM', u: f.u || t === 'U', s: f.s || t === 'S', va: t === 'SUP' ? 'superscript' : t === 'SUB' ? 'subscript' : f.va });
   }).join('');
   let eq = 0; // a formula on its own line becomes its own paragraph: see content()
   const math = c => {
@@ -38,33 +41,48 @@ export function buildDocx(title, html) {
   function image(im) {
     const m = im.src.match(/^data:image\/(png|jpeg|gif);base64,(.*)$/); if (!m) return ''; const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)), name = `image${media.length + 1}.${m[1]}`; media.push([`word/media/${name}`, bytes]);
     rels.push(`<Relationship Id="rL${rels.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${name}"/>`);
-    let w = 600, h = 400; const v = new DataView(bytes.buffer); if (m[1] === 'png') { w = v.getUint32(16); h = v.getUint32(20); } const k = Math.min(1, 600 / w), cx = Math.round(w * k * 9525), cy = Math.round(h * k * 9525), id = media.length;
+    let w = 600, h = 400; const v = new DataView(bytes.buffer); if (m[1] === 'png') { w = v.getUint32(16); h = v.getUint32(20); } else if (m[1] === 'jpeg') for (let i = 2; i < bytes.length - 9;) { if (bytes[i] !== 255) break; const mk = bytes[i + 1]; if (mk >= 0xC0 && mk <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(mk)) { h = v.getUint16(i + 5); w = v.getUint16(i + 7); break; } i += 2 + v.getUint16(i + 2); } const full = { s: 240, m: 420 }[im.dataset.w] || 600, k = Math.min(im.closest('figure') ? 9 : 1, full / w, 860 / h), cx = Math.round(w * k * 9525), cy = Math.round(h * k * 9525), id = media.length;
     return `<w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rL${rels.length}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
   const p = (inner, style, extra = '') => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${extra}</w:pPr>${inner}</w:p>`;
   let orderedLists = 0;
+  const JC = { c: 'center', r: 'right', j: 'both' }, jc = n => JC[n.dataset?.al] ? `<w:jc w:val="${JC[n.dataset.al]}"/>` : '';
+  const LV = i => `<w:ilvl w:val="${Math.min(i, 4)}"/>`;
+  const list = (n, d) => { const num = n.tagName === 'UL' ? 1 : ++orderedLists + 1; return [...n.children].map(li => { const sub = [...li.children].filter(c => /^[UO]L$/.test(c.tagName)); sub.forEach(s => s.remove()); return content(inl(li), 'ListParagraph', `<w:numPr>${LV(d)}<w:numId w:val="${num}"/></w:numPr>${jc(li)}`) + sub.map(s => list(s, d + 1)).join(''); }).join(''); };
+  /** "Table 1. Words": the number is a field, so Word can build a list of tables. */
+  const caption = (c, extra) => { const [word, k] = nums1.get(c).split(' '); return p(run(word + ' ', { b: 1 }) + fld('begin') + `<w:r><w:instrText xml:space="preserve"> SEQ ${word} \\* ARABIC </w:instrText></w:r>` + fld('separate') + run(k, { b: 1 }) + fld('end') + run('. ', { b: 1 }) + inl(c), 'Caption', extra); };
+  const cell = c => { const f = c.tagName === 'TH' ? { b: 1 } : {}, ps = [...c.children].some(k => k.tagName === 'P'); return ps ? [...c.children].map(k => content(inl(k, f), 'TableText', jc(k) || jc(c))).join('') : content(inl(c, f), 'TableText', jc(c)) || p('', 'TableText'); };
+  function table(t) { for (const b of t.querySelectorAll('td>br:only-child,th>br:only-child')) if (!b.parentNode.textContent.trim()) b.remove();
+    const { rows, g, n } = grid(t); if (!n) return ''; const line = (b, s = 4, c = 'BFC8CC') => `<w:${b} w:val="single" w:sz="${s}" w:space="0" w:color="${c}"/>`, jr = t.dataset.look === 'journal', all = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'];
+    return (t.caption ? caption(t.caption, '<w:keepNext/>') : '') + `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${jr ? line('top', 8, '000000') + line('bottom', 8, '000000') : all.map(b => line(b)).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${Math.floor(9000 / n)}"/>`.repeat(n)}</w:tblGrid>` + rows.map((r, i) => {
+      const head = !i && g[0].every(s => s?.c.tagName === 'TH'), out = []; for (let j = 0; j < n;) { const s = g[i][j]; if (!s) { out.push(`<w:tc><w:tcPr/>${p('', 'TableText')}</w:tc>`); j++; continue; } out.push(`<w:tc><w:tcPr>${s.w > 1 ? `<w:gridSpan w:val="${s.w}"/>` : ''}${s.h > 1 ? s.top === i ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>' : ''}${head && jr ? `<w:tcBorders>${line('bottom', 4, '000000')}</w:tcBorders>` : ''}</w:tcPr>${s.top === i ? cell(s.c) : p('', 'TableText')}</w:tc>`); j += s.w; }
+      return `<w:tr><w:trPr><w:cantSplit/>${head ? '<w:tblHeader/>' : ''}</w:trPr>${out.join('')}</w:tr>`; }).join('') + `</w:tbl>${p('')}`;
+  }
   const block = n => {
     if (n.nodeType === 3) return n.data.trim() ? p(run(n.data)) : ''; const t = n.tagName;
-    if (/^H[1-4]$/.test(t)) return content(inl(n), 'Heading' + t[1]);
-    if (t === 'UL' || t === 'OL') { const num = t === 'UL' ? 1 : ++orderedLists + 1; return [...n.children].map(li => content(inl(li), 'ListParagraph', `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${num}"/></w:numPr>`)).join(''); }
-    if (t === 'BLOCKQUOTE') return content(inl(n), 'Quote');
-    if (t === 'TABLE') { const rows = [...n.querySelectorAll('tr')], cols = Math.max(1, ...rows.map(r => r.children.length)); return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(b => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="BFC8CC"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${Math.floor(9000 / cols)}"/>`.repeat(cols)}</w:tblGrid>${rows.map(r => `<w:tr>${[...r.children].map(c => `<w:tc><w:tcPr>${c.colSpan > 1 ? `<w:gridSpan w:val="${c.colSpan}"/>` : ''}</w:tcPr>${content(inl(c))}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>${p('')}`; }
-    return content(inl(n));
+    if (/^H[1-4]$/.test(t)) return content(inl(n), 'Heading' + t[1], jc(n));
+    if (t === 'UL' || t === 'OL') return list(n, 0);
+    if (t === 'BLOCKQUOTE') return content(inl(n), 'Quote', jc(n)); if (t === 'HR') return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    if (t === 'FIGURE') { const c = n.querySelector('figcaption'), im = n.querySelector('img'); return (im ? p(image(im), '', '<w:keepNext/><w:jc w:val="center"/>') : '') + (c ? caption(c, '<w:jc w:val="center"/>') : ''); }
+    if (t === 'TABLE') return table(n);
+    return content(inl(n), '', jc(n));
   };
   let body = p(run(title), 'Title') + [...root.childNodes].map(block).join('');
   if (cited.size) { const l = [...cited.values()].sort((a, b) => sortKey(a).localeCompare(sortKey(b))), open = fld('begin') + `<w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL ${x('{"uncited":[],"omitted":[],"custom":[]}')} CSL_BIBLIOGRAPHY </w:instrText></w:r>` + fld('separate'); body += p(run('References'), 'Heading1') + l.map((r, i) => p((i ? '' : open) + apaParts(r, sfx[r.id]).map(q => run(q.t, q)).join('') + (i === l.length - 1 ? fld('end') : ''), 'Bibliography')).join(''); }
   const NS = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
   const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', PK = 'http://schemas.openxmlformats.org/package/2006/', OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/', MT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
   const st = (id, name, ppr, rpr, base = 'Normal') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${id === 'Normal' ? '' : `<w:basedOn w:val="${base}"/>`}<w:qFormat/><w:pPr>${ppr}</w:pPr><w:rPr>${rpr}</w:rPr></w:style>`;
-  const styles = `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault></w:docDefaults>${st('Normal', 'Normal', '<w:spacing w:after="120" w:line="360" w:lineRule="auto"/>', '').replace('w:styleId', 'w:default="1" w:styleId')}${st('Title', 'Title', '<w:spacing w:after="240"/>', '<w:b/><w:sz w:val="34"/>')}${[1, 2, 3, 4].map(i => st('Heading' + i, 'heading ' + i, `<w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${i - 1}"/>`, `<w:b/>${i > 2 ? '<w:i/>' : ''}<w:sz w:val="${[30, 27, 25, 24][i - 1]}"/>`)).join('')}${st('ListParagraph', 'List Paragraph', '<w:ind w:left="720"/>', '')}${st('Quote', 'Quote', '<w:ind w:left="720" w:right="720"/>', '')}${st('Bibliography', 'Bibliography', '<w:ind w:left="720" w:hanging="720"/>', '')}</w:styles>`;
-  const abs = (id, f, t) => `<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${f}"/><w:lvlText w:val="${t}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>`;
-  const nums = `<w:numbering ${NS}>${abs(0, 'bullet', '•')}${abs(1, 'decimal', '%1.')}<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${Array.from({ length: orderedLists }, (_, i) => `<w:num w:numId="${i + 2}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+  const styles = `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault></w:docDefaults>${st('Normal', 'Normal', '<w:spacing w:after="120" w:line="360" w:lineRule="auto"/>', '').replace('w:styleId', 'w:default="1" w:styleId')}${st('Title', 'Title', '<w:spacing w:after="240"/>', '<w:b/><w:sz w:val="34"/>')}${[1, 2, 3, 4].map(i => st('Heading' + i, 'heading ' + i, `<w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${i - 1}"/>`, `<w:b/>${i > 2 ? '<w:i/>' : ''}<w:sz w:val="${[30, 27, 25, 24][i - 1]}"/>`)).join('')}${st('ListParagraph', 'List Paragraph', '<w:ind w:left="720"/>', '')}${st('Quote', 'Quote', '<w:ind w:left="720" w:right="720"/>', '')}${st('Caption', 'caption', '<w:spacing w:before="120" w:after="80" w:line="240" w:lineRule="auto"/>', '<w:sz w:val="22"/>')}${st('TableText', 'Table Text', '<w:spacing w:before="30" w:after="30" w:line="240" w:lineRule="auto"/>', '<w:sz w:val="21"/>')}${st('FootnoteText', 'footnote text', '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>', '<w:sz w:val="20"/>')}${st('Bibliography', 'Bibliography', '<w:ind w:left="720" w:hanging="720"/>', '')}</w:styles>`;
+  const abs = (id, f) => `<w:abstractNum w:abstractNumId="${id}">${[0, 1, 2, 3, 4].map(l => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/><w:numFmt w:val="${f === 'bullet' ? f : ['decimal', 'lowerLetter', 'lowerRoman'][l % 3]}"/><w:lvlText w:val="${f === 'bullet' ? ['•', '–'][l % 2] : `%${l + 1}.`}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 + l * 360}" w:hanging="360"/></w:pPr></w:lvl>`).join('')}</w:abstractNum>`;
+  const nums = `<w:numbering ${NS}>${abs(0, 'bullet')}${abs(1, 'decimal')}<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${Array.from({ length: orderedLists }, (_, i) => `<w:num w:numId="${i + 2}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
   return zip([
-    ['[Content_Types].xml', `${H}<Types xmlns="${PK}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="${MT}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${MT}styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${MT}numbering+xml"/></Types>`],
+    ['[Content_Types].xml', `${H}<Types xmlns="${PK}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="${MT}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${MT}styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${MT}numbering+xml"/><Override PartName="/word/footnotes.xml" ContentType="${MT}footnotes+xml"/><Override PartName="/word/footer1.xml" ContentType="${MT}footer+xml"/></Types>`],
     ['_rels/.rels', `${H}<Relationships xmlns="${PK}relationships"><Relationship Id="rId1" Type="${OD}officeDocument" Target="word/document.xml"/></Relationships>`],
-    ['word/_rels/document.xml.rels', `${H}<Relationships xmlns="${PK}relationships"><Relationship Id="rId1" Type="${OD}styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OD}numbering" Target="numbering.xml"/>${rels.join('')}</Relationships>`],
-    ['word/document.xml', `${H}<w:document ${NS}><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`],
-    ['word/styles.xml', H + styles], ['word/numbering.xml', H + nums], ...media]);
+    ['word/_rels/document.xml.rels', `${H}<Relationships xmlns="${PK}relationships"><Relationship Id="rId1" Type="${OD}styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OD}numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${OD}footnotes" Target="footnotes.xml"/><Relationship Id="rId4" Type="${OD}footer" Target="footer1.xml"/>${rels.join('')}</Relationships>`],
+    ['word/document.xml', `${H}<w:document ${NS}><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`],
+    ['word/styles.xml', H + styles], ['word/numbering.xml', H + nums],
+    ['word/footer1.xml', `${H}<w:ftr ${NS}>${p(fld('begin') + '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>' + fld('separate') + run('1') + fld('end'), '', '<w:jc w:val="center"/>')}</w:ftr>`],
+    ['word/footnotes.xml', `${H}<w:footnotes ${NS}><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>${notes.map((s, i) => `<w:footnote w:id="${i + 1}">${p('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>' + run(' ' + s), 'FootnoteText')}</w:footnote>`).join('')}</w:footnotes>`], ...media]);
 }
 
 const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 8; k--;) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });

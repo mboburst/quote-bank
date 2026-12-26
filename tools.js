@@ -79,6 +79,9 @@ async function readFrom(spot,only){stopSaying();const n=++saying,doc=R.doc,b=$('
       const end=l.findIndex(x=>REFHEAD.test(x.t)),m=[];let t=tail;for(const x of end<0?l:l.slice(0,end)){if(/\p{L}[-\u00ad]$/u.test(t)&&/^\p{Ll}/u.test(x.t))t=t.slice(0,-1);else if(t)t+=' ';m.push([t.length,x]);t+=x.t}
       const cut=end<0&&p<doc.numPages?Math.max(t.lastIndexOf('. '),t.lastIndexOf('? '))+1:t.length;tail=t.slice(cut||t.length).trim();if(t&&!await read(t.slice(0,cut||t.length),m))break;if(end>=0)break}}
   if(saying===n)stopSaying()}
+// a draft: at(from, to) says which letters are being read
+async function readText(t,at){stopSaying();const n=++saying;let pos=0;for(const s of t.split('\n').flatMap(l=>l.trim()?pieces(l):[])){if(saying!==n)return;const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;at?.(a,z);const r=await say(s);if(r===false)return void toast('This device has no English voice.');if(r===null)return}}
+function canRead(){return canSay}
 let toldTap=false;
 async function readAloud(){if(reading)return stopSaying();if(!R.doc)return toast('Open a paper first.');const t=picked?tidy(picked.range.toString()):'';if(t.split(' ').length>3)return readFrom(null,t);
   let spot=null;if(t){const r=picked.range.getClientRects()[0];spot=r&&await spotAt(r.left+2,r.top+r.height/2);getSelection().empty();hideSel()}if(!toldTap){toldTap=true;toast('Tap any word to listen from there.')}readFrom(spot)}

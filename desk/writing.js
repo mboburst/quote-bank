@@ -1,4 +1,4 @@
-import { h, add, btn, icon, dialog, confirmBox, toast, pickFile, plural, saveFile, slug, today, fmt, iso, debounce, clear, sanitize, words, dropzone } from './util.js';
+import { h, add, btn, icon, dialog, confirmBox, toast, pickFile, plural, saveFile, slug, today, fmt, iso, debounce, clear, sanitize, settle, words, dropzone } from './util.js';
 import { all, get, put, del, settings, saveSettings, secrets } from './store.js';
 import { who, year, apaParts, notesOf, KINDS, search, citeText, suffixes, sortKey, related, fromCsl, upsertRefs, wordCount } from './refs.js';
 import { localCheck, languageTool, coach, coachForChat, dedupe, CATS, PHRASES } from './check.js';
@@ -7,6 +7,7 @@ import { buildDocx } from './docxout.js';
 import { buildLatex, latexZip } from './latex.js';
 import { loadTex, paintMath, mathSpan, splitTex, isMoney, texError, draw } from './tex.js';
 import { alias } from './store.js';
+import { ribbon, menu, numbers } from './ribbon.js';
 import { SYMBOLS, GROUPS } from './formulas.js';
 import { nav } from './boot.js';
 import { SECTIONS, kindOfHeading, findMoves } from './structure.js';
@@ -44,26 +45,29 @@ export function docPage(root, id) {
   const ed = h('div.editor.prose', { contentEditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Text', spellcheck: false, lang: settings().lang });
   ed.append(...sanitize(doc.html).childNodes); for (let p, n = ed.firstChild; n;) { const next = n.nextSibling; if (n.nodeType === 3 || n.matches?.('span,b,i,strong,em,a,u,sub,sup')) { if (!p) { if (n.nodeType === 3 && !n.data.trim()) { n = next; continue; } p = h('p'); n.before(p); } p.append(n); } else p = null; n = next; } // loose text belongs in a paragraph
   if (!ed.firstChild) ed.append(h('p', h('br')));
-  const title = h('textarea.title', { value: doc.title, rows: 1, 'aria-label': 'Title', oninput: () => fit(), onchange: () => save(), onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } } }), bib = h('section.bib'), count = h('span.small'), saved = h('span.small', 'Saved'), panel = h('div.panel');
+  const title = h('textarea.title', { value: doc.title, rows: 1, 'aria-label': 'Title', oninput: () => fit(), onchange: () => save(), onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ed.focus(); } } }), bib = h('section.bib'), count = h('button.link.small.count', { type: 'button', title: 'Numbers of this draft, and a goal', onclick: () => numbers({ ed, count: () => count1(map()), doc: () => doc, keep: p => { doc = { ...doc, ...p }; put('docs', doc); counter(); } }) }), saved = h('span.small', 'Saved'), panel = h('div.panel');
   const fit = () => { title.style.height = 'auto'; title.style.height = title.scrollHeight + 'px'; };
   let issues = [], ext = [], coachNote = null, tab = 'fix', picked = null, ignored = new Set(doc.ignored || []), filter = '';
   document.execCommand('defaultParagraphSeparator', false, 'p');
 
   /* text with positions, so checks can point back into the page */
   function map() {
-    let text = ''; const segs = [], spans = [], heads = new Set(), blocks = 'P,H1,H2,H3,H4,LI,TD,TH,BLOCKQUOTE'.split(',');
+    let text = ''; const segs = [], spans = [], heads = new Set(), blocks = 'P,H1,H2,H3,H4,LI,TD,TH,BLOCKQUOTE,CAPTION,FIGCAPTION'.split(',');
     (function walk(n) {
       for (const c of n.childNodes) {
         if (c.nodeType === 3) { segs.push({ n: c, i: text.length }); text += c.data.replace(/\n/g, ' '); }
         else if (c.nodeType === 1) {
+          if (c.matches('.fn')) continue;
           if (c.matches('.cite,.math')) { spans.push({ from: text.length, to: text.length + c.textContent.length, el: c, as: c.matches('.math') ? 'X' : '' }); text += c.textContent; continue; }
           if (c.tagName === 'BR') { text += ' '; continue; }
-          const b = blocks.includes(c.tagName); if (b && text && !text.endsWith('\n')) text += '\n'; if (/^H\d|T[DH]$/.test(c.tagName)) heads.add(text.length); walk(c); if (b && !text.endsWith('\n')) text += '\n';
+          const b = blocks.includes(c.tagName); if (b && text && !text.endsWith('\n')) text += '\n'; if (/^H\d|T[DH]$|CAPTION$/.test(c.tagName)) heads.add(text.length); walk(c); if (b && !text.endsWith('\n')) text += '\n';
         }
       }
     })(ed);
     const at = (p, end) => { for (let k = segs.length - 1; k >= 0; k--) { const s = segs[k]; if (s.i < p || (!end && s.i === p)) return [s.n, Math.min(p - s.i, s.n.length)]; } return segs[0] ? [segs[0].n, 0] : [ed, 0]; };
-    return { text, spans, heads, range: (a, b) => { const r = document.createRange(); r.setStart(...at(a)); r.setEnd(...at(b, true)); return r; } };
+    return { text, spans, heads, range: (a, b) => { const r = document.createRange(); r.setStart(...at(a)); r.setEnd(...at(b, true)); return r; },
+      /** The place in the text where a range from the start of the page ends. */
+      count: r => { let n = 0; for (const s of segs) { if (s.n === r.endContainer) return s.i + r.endOffset; if (r.intersectsNode(s.n)) n = s.i + s.n.length; } return n; } };
   }
   const count1 = m => words(m.spans.reduceRight((t, s) => s.as ? t.slice(0, s.from) + ' ' + t.slice(s.to) : t, m.text)); // formulas are not words
   const key = x => `${x.rule}|${x.quote}`;
@@ -86,7 +90,8 @@ export function docPage(root, id) {
   function refresh() {
     const refs = citedIds().map(i => get('refs', i)).filter(Boolean), sfx = suffixes(refs);
     for (const c of cites()) { const rs = (c.dataset.refs || '').split(' ').map(i => get('refs', i)).filter(Boolean); if (!rs.length) continue; const t = c.dataset.mode === 'y' ? `(${year(rs[0])}${sfx[rs[0].id] || ''}${c.dataset.loc ? ', ' + c.dataset.loc : ''})` : citeText(rs, c.dataset.mode, c.dataset.loc, sfx); if (c.textContent !== t) c.textContent = t; }
-    clear(bib); if (refs.length) add(bib, [h('h2', 'References'), refs.sort((a, b) => sortKey(a).localeCompare(sortKey(b))).map(r => h('p', { data: { ref: r.id }, title: 'Go to where you cite this', onclick: () => goCite(r.id) }, apaParts(r, sfx[r.id]).map(p => p.i ? h('i', p.t) : p.t)))]);
+    let n = 0; const notes = [...ed.querySelectorAll('.fn')]; for (const c of notes) { const k = String(++n); if (c.textContent !== k) c.textContent = k; c.title = c.dataset.note; }
+    clear(bib); if (n) add(bib, h('div.fnotes', notes.map((c, i) => h('p', { onclick: () => c.click() }, h('sup', String(i + 1)), ' ' + c.dataset.note)))); if (refs.length) add(bib, [h('h2', 'References'), refs.sort((a, b) => sortKey(a).localeCompare(sortKey(b))).map(r => h('p', { data: { ref: r.id }, title: 'Go to where you cite this', onclick: () => goCite(r.id) }, apaParts(r, sfx[r.id]).map(p => p.i ? h('i', p.t) : p.t)))]);
     if (tab === 'ref') drawPanel();
   }
   /** Jumps between the places that cite one source. */
@@ -107,10 +112,10 @@ export function docPage(root, id) {
       return [q, list, h('div.row.end', h('span.small.grow', 'Click several sources to cite them together.'), btn('Insert', done, { cls: 'primary' }))];
     });
   }
-  const paraAt = node => { let n = node?.nodeType === 3 ? node.parentElement : node; return n && ed.contains(n) ? n.closest('p,li,td,blockquote,h1,h2,h3,h4') : null; };
+  const paraAt = node => { let n = node?.nodeType === 3 ? node.parentElement : node; return n && ed.contains(n) ? n.closest('p,li,td,th,caption,figcaption,blockquote,h1,h2,h3,h4') : null; };
   const keepText = () => paraAt(caret?.startContainer)?.textContent || '';
   /** Chrome moves non-editable and block pieces out of their paragraph, so they get those marks afterwards. */
-  const insertSpan = (html, before = '') => { document.execCommand('insertHTML', false, `${before}\u200b${html.replace(/ contenteditable="false"/g, '').replace(/ data-display=/g, ' data-block=')}\u200b`); for (const s of ed.querySelectorAll('.cite,.math')) { s.contentEditable = 'false'; if (s.dataset.block) { s.dataset.display = '1'; delete s.dataset.block; } } };
+  const insertSpan = (html, before = '') => { document.execCommand('insertHTML', false, `${before}\u200b${html.replace(/ contenteditable="false"/g, '').replace(/ data-display=/g, ' data-block=')}\u200b`); for (const s of ed.querySelectorAll('.cite,.math,.fn')) { s.contentEditable = 'false'; if (s.dataset.block) { s.dataset.display = '1'; delete s.dataset.block; } } };
   /** The words of a saved passage with their citation and page. Your own notes go in without quotation marks. */
   function insertQuote(n) { Q.markUsed?.(n.id); document.execCommand('insertText', false, n.kind === 'quote' ? '“' + n.text + '” ' : n.text + ' '); const old = new Set(cites()); insertCite([n.refId]).then(() => { const c = cites().find(c => !old.has(c)); if (c && n.page) { c.dataset.loc = 'p. ' + n.page; refresh(); changed(); } }); }
   async function insertCite(chosen) {
@@ -179,15 +184,30 @@ export function docPage(root, id) {
     doc = { ...doc, title: title.value.trim() || 'Untitled draft', html, ignored: [...ignored] }; put('docs', doc); saved.textContent = 'Saved';
     const n = count1(map()), log = get('wlog', today()) || { id: today(), docs: {} }, d = log.docs[id] || { s: w0, e: w0 }; if (d.e !== n) put('wlog', { ...log, docs: { ...log.docs, [id]: { s: d.s, e: n } } });
   }
+  /* Undo: the page keeps its own steps, because tables, citations and formulas are changed by code, which the browser cannot take back */
+  const H = []; let at1 = -1, snapT = 0;
+  const path = () => { const s = getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return null; const p = [s.anchorOffset]; for (let n = s.anchorNode; n !== ed; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return p; };
+  function snap() { clearTimeout(snapT); snapT = 0; const html = ed.innerHTML; if (H[at1]?.html === html) { H[at1].at = path() || H[at1].at; return; } H.length = at1 + 1; H.push({ html, at: path() || H[at1]?.at }); let size = H.reduce((s, x) => s + x.html.length, 0); while (H.length > 2 && (H.length > 200 || size > 2e7)) size -= H.shift().html.length; at1 = H.length - 1; bar.steps(at1 > 0, false); }
+  /** One change by code, one step back. */
+  const edit = f => { snap(); f(); settle(ed); refresh(); changed(); snap(); };
+  function step(d) {
+    snap(); const s = H[at1 + d]; if (!s) return; at1 += d; const t = document.createElement('template'); t.innerHTML = s.html; const now = [...ed.childNodes], next = [...t.content.childNodes], same = (a, b) => a.nodeType === b.nodeType && (a.nodeType === 1 ? a.outerHTML === b.outerHTML : a.data === b.data); let i = 0, j = 0;
+    while (i < now.length && i < next.length && same(now[i], next[i])) i++; while (j < Math.min(now.length, next.length) - i && same(now.at(-1 - j), next.at(-1 - j))) j++;
+    const stop = now[now.length - j] || null; for (const n of now.slice(i, now.length - j)) n.remove(); for (const n of next.slice(i, next.length - j)) ed.insertBefore(n, stop);
+    ed.focus({ preventScroll: true }); try { let n = ed; const p = (d < 0 && H[at1].at) || s.at; if (p) { for (const k of p.slice(0, -1)) n = n.childNodes[k] || n; getSelection().collapse(n, Math.min(p.at(-1), n.nodeType === 3 ? n.data.length : n.childNodes.length)); } } catch { /* the cursor stays at the start */ }
+    keepCaret(); refresh(); changed(); clearTimeout(snapT); snapT = 0; H[at1].html = ed.innerHTML; bar.steps(at1 > 0, at1 < H.length - 1); bar.marks();
+    const c = getSelection().rangeCount && getSelection().getRangeAt(0).getBoundingClientRect(), b = page.getBoundingClientRect(); if (c && c.height && (c.top < b.top || c.bottom > b.bottom)) page.scrollBy({ top: c.top - b.top - b.height / 3 });
+  }
+  ed.addEventListener('beforeinput', e => { if (/^history/.test(e.inputType)) { e.preventDefault(); step(e.inputType === 'historyUndo' ? -1 : 1); } });
   const saveSoon = debounce(save, 700), checkSoon = debounce(() => !dead && local(), 1100), sourcesSoon = debounce(() => !dead && (tab === 'src' || (tab === 'plan' && !panel.contains(document.activeElement))) && drawPanel(), 900);
-  const counter = () => { const n = count1(map()), d = get('wlog', today())?.docs?.[id]; count.textContent = `${plural(n, 'word')}, ${Math.max(0, n - (d?.s ?? w0))} new today`; };
-  function changed() { saved.textContent = 'Saving…'; saveSoon(); checkSoon(); counter(); sourcesSoon(); paintAll(); }
+  const counter = () => { const n = count1(map()), d = get('wlog', today())?.docs?.[id]; count.textContent = `${plural(n, 'word')}${doc.goal ? ` of ${doc.goal.toLocaleString('en-GB')}` : ''}, ${Math.max(0, n - (d?.s ?? w0))} new today`; count.style.setProperty('--done', doc.goal ? Math.min(100, n / doc.goal * 100) + '%' : '0%'); };
+  function changed() { saved.textContent = 'Saving…'; saveSoon(); checkSoon(); counter(); sourcesSoon(); paintAll(); clearTimeout(snapT); snapT = setTimeout(() => !dead && snap(), 450); }
   const paintAll = () => paintMath(ed).catch(e => { if (!offline) toast(e.message, { bad: true }); offline = true; }); let offline;
-  ed.addEventListener('input', changed);
+  ed.addEventListener('input', () => { settle(ed); changed(); });
   ed.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && e.data === '@') { const s = getSelection(), b = s.anchorNode?.nodeType === 3 ? s.anchorNode.data[s.anchorOffset - 1] : ' '; if (!b || /[\s(\u00a0\u200b]/.test(b)) { e.preventDefault(); insertCite(); } } });
   ed.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 's') { e.preventDefault(); saveSoon.flush(); save(); } });
-  ed.addEventListener('paste', e => { e.preventDefault(); const html = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (html) insertSpan(sanitize(html).innerHTML); else if (!putTex(t)) document.execCommand('insertText', false, t); refresh(); changed(); });
-  ed.addEventListener('drop', e => e.preventDefault()); const onsel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) { if (document.activeElement === ed) secPick = null; keepCaret(); sourcesSoon(); } }; document.addEventListener('selectionchange', onsel);
+  ed.addEventListener('paste', e => { e.preventDefault(); const html = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (bar.paste(html, t)) return; snap(); if (html) insertSpan(sanitize(html).innerHTML); else if (!putTex(t)) document.execCommand('insertText', false, t); refresh(); changed(); });
+  ed.addEventListener('drop', e => e.preventDefault()); const onsel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) { if (document.activeElement === ed) secPick = null; keepCaret(); sourcesSoon(); bar.marks(); } }; document.addEventListener('selectionchange', onsel);
 
   /* suggestions */
   async function apply(x, fix) {
@@ -273,23 +293,66 @@ export function docPage(root, id) {
   }
 
   /* handwriting: the words go in at the cursor, and the keyboard of the tablet stays away */
-  let pad = null;
+  let pad = null, spot = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode) && s.anchorNode !== ed) return; restoreCaret(); };
+  const before = () => { const s = getSelection(), p = paraAt(s.anchorNode); if (!p) return ''; const r = document.createRange(); r.selectNodeContents(p); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().replace(/\u200b/g, ''); };
+  /** Words go in with a space before them where one is missing, and with a capital at the start of a sentence. */
+  const type = (t, first = true) => { const b4 = first ? before() : 'x '; if (first && /(^|[.?!]["”)]?\s*)$/.test(b4) && !/\b(e\.g|i\.e|al|etc|vs|p|pp|cf|no|fig|eq)\.\s*$/i.test(b4)) t = t.replace(/^(["“(]?)(\p{Ll})/u, (m, q, c) => q + c.toUpperCase()); document.execCommand('insertText', false, (b4 && !/[\s(“"\u00a0]$/.test(b4) && !/^[.,;:!?)%”\s]/.test(t) ? ' ' : '') + t); };
+  /** Changes words that were just put in before the cursor. */
+  function swapBack(old, neu) {
+    const s = getSelection(); if (!s.rangeCount) return false; const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), end = [s.anchorNode, s.anchorOffset], flat = c => c.replace(/\u00a0/g, ' ').toLowerCase(); w.currentNode = s.anchorNode; let n = s.anchorNode.nodeType === 3 ? s.anchorNode : w.previousNode(), o = n === s.anchorNode ? s.anchorOffset : n?.data.length, k = old.length;
+    while (n && k) { while (o > 0 && k) { const c = n.data[o - 1]; if (c !== '\u200b') { if (flat(c) !== flat(old[k - 1])) return false; k--; } o--; } if (k) { n = w.previousNode(); if (!n || !ed.contains(n)) return false; o = n.data.length; } } if (k || !n) return false;
+    if (/^\p{Lu}/u.test(n.data[o] || '') && /^\p{Ll}/u.test(old)) neu = neu.replace(/^\p{Ll}/u, c => c.toUpperCase()); s.setBaseAndExtent(n, o, ...end); neu ? document.execCommand('insertText', false, neu) : document.execCommand('delete'); return true;
+  }
   function hand() {
     const b = root.querySelector('.hand-btn'); if (pad) { pad.close(); pad = null; root.classList.remove('handing'); ed.inputMode = ''; b?.setAttribute('aria-pressed', 'false'); return; }
     keepCaret(); ed.inputMode = 'none'; b?.setAttribute('aria-pressed', 'true');
-    const spot = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode) && s.anchorNode !== ed) { if (document.activeElement !== ed) ed.focus({ preventScroll: true }); return; } if (!caret) { const l = ed.lastElementChild || ed; const r = document.createRange(); r.selectNodeContents(l); r.collapse(false); caret = r; } restoreCaret(); };
-    const before = () => { const s = getSelection(), p = paraAt(s.anchorNode); if (!p) return ''; const r = document.createRange(); r.selectNodeContents(p); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().replace(/\u200b/g, ''); };
+    spot = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode) && s.anchorNode !== ed) { if (document.activeElement !== ed) ed.focus({ preventScroll: true }); return; } if (!caret) { const l = ed.lastElementChild || ed; const r = document.createRange(); r.selectNodeContents(l); r.collapse(false); caret = r; } restoreCaret(); };
     const rect = () => { const s = getSelection(), r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0) : caret; if (!r) return null; const q = r.getClientRects(), b = q[q.length - 1] || r.getBoundingClientRect(); if (b.height) return { left: r.collapsed ? b.left : b.right, top: b.top, height: b.height }; const p = (r.startContainer === ed ? ed.children[r.startOffset] || ed.lastElementChild : paraAt(r.startContainer))?.getBoundingClientRect(); return p ? { left: p.left, top: p.top, height: Math.min(p.height, 28) } : null; };
     const place = (x, y) => { const last = ed.lastElementChild, end = last && y > last.getBoundingClientRect().bottom, r = end ? document.createRange() : document.caretRangeFromPoint?.(x, y); if (!r) return; if (end) { r.selectNodeContents(last); r.collapse(false); } else if (!ed.contains(r.startContainer)) return; ed.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(r); keepCaret(); };
-    const put = t => { spot(); const b4 = before(); document.execCommand('insertText', false, (b4 && !/[\s(“"\u00a0]$/.test(b4) && !/^[.,;:!?)%”]/.test(t) ? ' ' : '') + t); keepCaret(); changed(); };
-    const act = a => { if (a === 'close') { if (pad) hand(); return; } spot(); if (a === 'undo') document.execCommand('undo'); if (a === 'para') document.execCommand('insertParagraph'); if (a === 'word') { const s = getSelection(); if (s.isCollapsed) { s.modify('extend', 'backward', 'word'); } document.execCommand('delete'); } keepCaret(); changed(); };
+    const put = t => { snap(); spot(); type(t); keepCaret(); changed(); snap(); };
+    const act = (a, old, neu) => { if (a === 'close') { if (pad) hand(); return; } if (a === 'undo') { step(-1); return; } snap(); spot(); if (a === 'swap') { const ok = swapBack(old, neu); keepCaret(); changed(); snap(); return ok; } if (a === 'para') document.execCommand('insertParagraph'); if (a === 'word') { const s = getSelection(); if (s.isCollapsed) { s.modify('extend', 'backward', 'word'); } document.execCommand('delete'); } keepCaret(); changed(); snap(); };
     root.classList.add('handing'); spot(); keepCaret(); pad = window.handPad(put, act, { page, caret: rect, place }); page.before(pad.el); page.prepend(pad.layer); requestAnimationFrame(() => pad?.start());
   }
 
-  const tool = (l, cmd, arg, t) => h('button.tool', { type: 'button', title: t, 'aria-label': t, onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); document.execCommand(cmd, false, arg); changed(); } }, l);
+  /* export: a PDF, a Word file, LaTeX and plain forms */
+  const clean = () => ed.innerHTML.replace(/\u200b/g, ''), refList = () => [...bib.querySelectorAll('p[data-ref]')];
+  async function pdf() {
+    save(); const p = settings().pdf || {}, sel = (v, l) => h('select', l.map(([k, t]) => h('option', { value: k, selected: String(v) === String(k) }, t))), gap = sel(p.gap || 1.5, [[1.15, 'Single'], [1.5, 'One and a half'], [2, 'Double']]), size = sel(p.size || 12, [[11, '11'], [12, '12']]), name = h('input', { value: p.author ?? settings().name, placeholder: 'Leave empty for a blind review' }), lines = h('input', { type: 'checkbox', checked: !!p.lines }), msg = h('p.small', { role: 'status' });
+    dialog('Save as PDF', close => { const b = btn('Save PDF', async () => {
+      const o = { gap: +gap.value, size: +size.value, author: name.value.trim(), lines: lines.checked }; b.disabled = true; msg.textContent = 'Making the PDF…'; saveSettings({ pdf: o });
+      try { const { buildPdf } = await import('./pdfout.js'), r = await buildPdf(title.value.trim(), clean(), refList(), { ...o, tell: (i, n) => { msg.textContent = `Making the PDF, page ${i} of ${n}…`; } }); close(); if (await saveFile(slug(title.value) + '.pdf', r.data) !== false) toast(`Saved as PDF, ${plural(r.pages, 'page')}.`); }
+      catch (e) { console.error(e); b.disabled = false; msg.textContent = 'The PDF could not be made. Check the internet connection and try again.'; } }, { ico: 'download', cls: 'primary' });
+      return [h('div.two', h('label', 'Space between lines', gap), h('label', 'Letter size', size)), h('label', 'Your name under the title', name), h('label.check', lines, ' Number the lines, as some journals ask'), msg, h('div.row.end', b)]; });
+  }
+  async function plain(kind) { save(); const m = await import('./textout.js'), refs = refList().map(p => p.textContent.trim()), t = kind === 'md' ? m.toMarkdown(title.value, clean(), refs) : m.toText(title.value, clean(), refs); if (await saveFile(`${slug(title.value)}.${kind}`, t) !== false) toast('Saved.'); }
+  async function copyAll() { const box = h('div', h('h1', title.value), [...sanitize(clean()).childNodes], refList().length > 0 && h('h2', 'References'), refList().map(p => h('p', p.textContent))); for (const m of box.querySelectorAll('.math')) m.removeAttribute('contenteditable'); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([box.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([box.textContent], { type: 'text/plain' }) })]); toast('Copied with its format. Paste it into Word or an email.'); } catch { toast('Copying is blocked here. Save it as Word instead.'); } }
+  const moreMenu = close => [...(innerWidth < 480 ? [['tex', 'LaTeX', latex]] : []), ['copy', 'Copy the whole text', copyAll], ['text', 'Save as plain text', () => plain('txt')], ['text', 'Save as Markdown', () => plain('md')], ['twin', 'Make a second copy of this draft', async () => { save(); const { id: _, u: __, ...d } = doc, n = await put('docs', { ...d, title: d.title + ' (copy)', created: Date.now() }); nav('doc', n.id); toast('This is the copy now.'); }], ['trash', 'Delete this draft', async () => { if (await confirmBox('Delete this draft?', `"${doc.title}" will be removed. This cannot be undone.`, 'Delete draft', true)) { dead = true; await del('docs', id); nav('list'); } }]].map(([i, l, f]) => h('button.item', { type: 'button', onclick: () => { close(); f(); } }, icon(i), h('span', l)));
+
+  /* reading aloud and dictation */
+  const press = (b, v, i, name) => { b.setAttribute('aria-pressed', String(v)); b.replaceChildren(icon(i)); b.title = name; b.setAttribute('aria-label', name); };
+  let talking = null; const hush = () => { if (talking) { const b = talking; talking = null; press(b, false, 'listen', 'Read the draft aloud'); window.CSS?.highlights?.delete('hl-say'); } };
+  function readOut(b) {
+    if (talking) { window.stopSaying(); hush(); return; } const m = map(), s = getSelection(), r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0) : null, before = document.createRange(); let from = 0, to = m.text.length;
+    const len = (n, o) => { before.setStart(ed, 0); before.setEnd(n, o); return m.count(before); }; if (r && !r.collapsed) { from = len(r.startContainer, r.startOffset); to = len(r.endContainer, r.endOffset); } else if (r) { from = len(r.startContainer, r.startOffset); from = Math.max(0, m.text.lastIndexOf(' ', from - 1) + 1); if (m.text.length - from < 3) from = 0; }
+    press(b, true, 'stop', 'Stop reading'); talking = b; window.readText(m.text.slice(from, to), (a, z) => { if (!window.CSS?.highlights) return; const x = m.range(from + a, from + z); CSS.highlights.set('hl-say', new Highlight(x)); const q = x.getBoundingClientRect(), v = page.getBoundingClientRect(); if (q.bottom > v.bottom - 30 || q.top < v.top) page.scrollBy({ top: q.top - v.top - v.height / 3, behavior: 'smooth' }); }).finally(() => { if (talking === b) hush(); });
+  }
+  /** The words so far are put in at the cursor and corrected there while you go on speaking. */
+  let mic = null;
+  function speakIn(b) {
+    if (mic) { const f = mic; mic = null; window.dictate(f, micFace(b)); return; } restoreCaret(); snap(); let cur = '', mid = false;
+    mic = { isConnected: true, focus() {}, dispatchEvent() {}, get value() { return cur; }, set value(t) {
+      if (dead) return; spot(); if (!cur) { const b4 = before(); mid = !!b4.trim() && !/[.?!]["”)]?\s*$/.test(b4); } if (mid && !/^I\b/.test(t)) t = t.replace(/^\p{Lu}/u, c => c.toLowerCase());
+      let k = 0; while (k < cur.length && k < t.length && cur[k] === t[k]) k++; const old = cur.slice(k), neu = t.slice(k); if (!old && !neu) return; if (old) { if (!swapBack(old, neu)) return; } else if (k) document.execCommand('insertText', false, neu); else type(neu); cur = t; keepCaret(); changed(); } };
+    window.dictate(mic, micFace(b));
+  }
+  const micFace = b => b.mic ||= { set textContent(t) { if (t !== 'Stop') mic = null; press(b, t === 'Stop', t === 'Stop' ? 'stop' : 'mic', t === 'Stop' ? 'Stop listening' : 'Speak and the page writes'); }, setAttribute() {} };
+
   const page = h('div.paper', doc.prompt && h('div.prompt', h('p.eyebrow', doc.kind === 'practice' ? "Today's paragraph" : 'Task'), h('p', doc.prompt)), title, ed, bib);
-  add(root, [h('div.crumbs', h('button.link.back', { type: 'button', onclick: () => nav('list') }, icon('back'), 'All drafts'), h('span.grow'), count, saved, btn('Help panel', () => root.classList.toggle('showp'), { cls: 'small ptoggle' }), btn('Word', word, { ico: 'download', cls: 'small', title: 'Download as Word with Zotero citations' }), btn('LaTeX', latex, { ico: 'download', cls: 'small', title: 'Show or download as LaTeX, for example for Overleaf' }), btn('', async () => { if (await confirmBox('Delete this draft?', `"${doc.title}" will be removed. This cannot be undone.`, 'Delete draft', true)) { dead = true; await del('docs', id); nav('list'); } }, { ico: 'trash', cls: 'small', title: 'Delete draft', 'aria-label': 'Delete draft' })),
-    h('div.writecols', h('div.edit', h('div.tools', { role: 'toolbar', 'aria-label': 'Formatting' }, tool('H1', 'formatBlock', 'H1', 'Section heading'), tool('H2', 'formatBlock', 'H2', 'Subsection heading'), tool('Text', 'formatBlock', 'P', 'Normal text'), tool(h('b', 'B'), 'bold', null, 'Bold'), tool(h('i', 'I'), 'italic', null, 'Italic'), tool('• List', 'insertUnorderedList', null, 'Bulleted list'), tool('1. List', 'insertOrderedList', null, 'Numbered list'), tool('Undo', 'undo', null, 'Undo'), h('button.tool.cite-btn', { type: 'button', onmousedown: e => e.preventDefault(), onclick: () => insertCite() }, '@ Cite'), h('button.tool', { type: 'button', title: 'Insert a formula in LaTeX', onmousedown: e => e.preventDefault(), onclick: () => formula() }, '∑ Formula'), window.canHand?.() && h('button.tool.hand-btn', { type: 'button', title: 'Write on the page with your pen and get text', 'aria-pressed': 'false', onmousedown: e => e.preventDefault(), onclick: () => hand() }, 'Handwrite')), page), panel)]);
+  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn });
+  const more = h('button.btn.small.dots', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'true', onclick: () => menu(more, moreMenu) }, icon('more'));
+  add(root, [h('div.crumbs', h('button.link.back', { type: 'button', onclick: () => nav('list') }, icon('back'), 'All drafts'), h('span.grow'), count, saved, btn('Help', () => root.classList.toggle('showp'), { cls: 'small ptoggle' }), btn('PDF', pdf, { ico: 'pdf', cls: 'small', title: 'Save as PDF' }), btn('Word', word, { ico: 'download', cls: 'small', title: 'Download as Word with Zotero citations' }), btn('LaTeX', latex, { ico: 'tex', cls: 'small wide1', title: 'Show or download as LaTeX, for example for Overleaf' }), more),
+    h('div.writecols', h('div.edit', bar.el, bar.find, bar.tbar, page), panel)]);
+  snap();
   refresh(); counter(); drawPanel(); local(); fit(); paintAll(); if (!doc.html) setTimeout(() => ed.focus());
-  return () => { pad?.close(); saveSoon.flush(); if (!dead) { save(); if (doc.html && words(map().text) > 30) log(); } dead = true; root.classList.remove('full', 'handing'); document.removeEventListener('selectionchange', onsel); if (window.CSS?.highlights) for (const c of Object.keys(CATS)) CSS.highlights.delete('hl-' + c); };
+  return () => { pad?.close(); if (talking) { window.stopSaying(); hush(); } window.stopHearing?.(true); clearTimeout(snapT); bar.close(); saveSoon.flush(); if (!dead) { save(); if (doc.html && words(map().text) > 30) log(); } dead = true; root.classList.remove('full', 'handing'); document.removeEventListener('selectionchange', onsel); if (window.CSS?.highlights) for (const c of Object.keys(CATS)) CSS.highlights.delete('hl-' + c); };
 }
