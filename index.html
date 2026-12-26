@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quote bank</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="desk/desk.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+</head>
+<body class="locked">
+<header>
+  <h1>Quote bank</h1>
+  <nav id="nav" aria-label="Sections">
+    <a href="#passages">Passages</a><a href="#reader">Reader</a><a href="#search">Search</a><a href="#writing">Writing</a><a href="#categories">Categories</a><a href="#words">Words</a><a href="#library">Library</a><a href="#backup">Backup</a>
+  </nav>
+  <div id="hbtns"><button id="barbtn" class="quiet" title="Command bar: Ctrl K">Jump to</button><button id="splitbtn" class="quiet" aria-pressed="false">Split screen</button><button id="cream" class="quiet" aria-pressed="true">Cream</button></div>
+</header>
+<p id="banner" role="status" hidden></p>
+<main>
+  <div id="pbar-a" class="pbar" data-p="a" hidden></div><div id="pbar-b" class="pbar" data-p="b" hidden></div><div id="pdiv" role="separator" tabindex="0" aria-label="Move the line between the two parts" aria-valuemin="25" aria-valuemax="75" hidden></div>
+  <section id="v-passages" class="view two">
+    <aside id="tree" aria-label="Filter by category"></aside>
+    <div class="col">
+      <div id="cap-home"></div>
+      <div class="tools">
+        <label class="grow">Search passages<input id="q" type="search" placeholder="A word, an author, a note"></label>
+        <label class="narrow">Category<select id="fcat"></select></label>
+        <label>Reference<select id="fref"></select></label>
+        <label>Position<select id="fst"><option value="">Any</option><option value="supports">Supports</option><option value="contradicts">Contradicts</option></select></label><label>In your writing<select id="fused"><option value="">Any</option><option value="no">Not used yet</option><option value="yes">Used</option></select></label>
+      </div>
+      <div class="bar"><p id="count"></p><button id="copyall">Copy with citations</button><button id="xlsx" class="main">Export to Excel</button></div>
+      <div id="loose"></div>
+      <div id="plist"></div>
+    </div>
+  </section>
+
+  <section id="v-reader" class="view" hidden>
+    <div id="rtabs"><div id="tabs"></div><select id="rref" aria-label="Other papers in your library"></select><label class="btn quiet">Open PDF<input id="pdf" type="file" accept="application/pdf,.pdf" hidden></label></div>
+    <div id="rbar">
+      <div id="tools" role="toolbar" aria-label="Pen tools"></div>
+      <div id="ropts"><span id="rpage"></span><button id="zout" class="ico" aria-label="Zoom out">−</button><button id="zin" class="ico" aria-label="Zoom in">+</button>
+      <select id="rmode" aria-label="Page colour"><option value="sepia">Cream</option><option value="paper">White</option><option value="night">Night</option></select>
+      <button id="marks" class="quiet">Highlights</button><button id="parts" class="quiet">Contents</button><button id="relbtn" class="quiet" hidden>Related papers</button><button id="finger" class="quiet" aria-pressed="false">Use finger</button><button id="full" class="quiet" aria-pressed="false">Full page</button></div>
+    </div>
+    <div id="rwrap">
+      <div id="pages" tabindex="0" aria-label="PDF pages"><div id="rempty"></div></div>
+      <aside id="side"><button id="sideclose" class="quiet">Close</button><div id="marklist"></div><div id="cap-reader"></div></aside>
+    </div>
+    <div id="selbar" hidden><span></span><button data-a="hl" class="main">Highlight</button><button data-a="save">Save passage</button><button data-a="word">Look up</button><button data-a="no" class="quiet">Cancel</button></div>
+    <div id="inkbar" hidden></div>
+    <div id="markbar" hidden></div>
+  </section>
+
+  <section id="v-search" class="view pad" hidden>
+    <h2>Search papers</h2>
+    <form id="sform" class="tools"><label class="grow">Topic, title, author or DOI<input id="sfq" type="search" placeholder="GSP+ utilisation Uzbekistan agri-food"></label><label>Sort by<select id="sfsort"><option value="">Best match</option><option value="cited_by_count">Most cited</option><option value="publication_date">Newest</option></select></label><label>From year<input id="sffrom" inputmode="numeric" maxlength="4" placeholder="2015"></label><button class="main">Search</button><a class="btn" id="ebsearch" href="https://search.ebscohost.com/" target="_blank" rel="noopener">Search on EBSCO</a></form>
+    <label class="chk"><input id="sfoa" type="checkbox"> Only papers with a free full text</label>
+    <p id="shelp" class="hint"></p>
+    <details class="mini"><summary>Your university's EBSCO link</summary><p>Open EBSCO the way you always do from your library's page, sign in, copy the address of the search page and paste it here once. "Search on EBSCO" then opens your university's EBSCO with your words filled in. You sign in there, never here.</p><label class="field">EBSCO link<input id="eblink" type="url" autocomplete="off" placeholder="https://"></label></details>
+    <div id="foryou"></div>
+    <div id="sout" aria-live="polite"></div>
+  </section>
+
+  <section id="v-writing" class="view desk" hidden></section>
+
+  <section id="v-categories" class="view pad" hidden>
+    <div class="bar"><div><h2>Category schedule</h2><p>Three levels, coded like HS2, HS4 and HS6. Bars count the passages filed at or below each heading.</p></div>
+      <button id="gaps" aria-pressed="false">Show only gaps</button><button id="addtop" class="main">Add a chapter</button></div>
+    <p id="gapline"></p>
+    <label class="field">Find a heading<input id="sq" type="search" placeholder="EPCA, rules of origin, storage"></label>
+    <div id="sched"></div>
+  </section>
+
+  <section id="v-words" class="view pad" hidden>
+    <div class="bar"><div><h2>Word bank</h2><p id="wline"></p></div></div>
+    <form id="wform" class="tools"><label class="grow">Look up a word or term<input id="wq" autocomplete="off" placeholder="landlocked, spillover, Armington elasticity"></label><button class="main">Look up</button></form>
+    <div id="wcard"></div>
+    <div id="game"></div>
+    <div id="wlist"></div>
+    <p class="hint">Dictionary: Princeton WordNet, <a href="https://uzwordnet.ldkr.org/" target="_blank" rel="noopener">UzWordnet</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, shortened) and a glossary of trade terms made for this page. Some Uzbek words were matched by computer, so check them. Your own meaning always comes first.</p>
+  </section>
+
+  <section id="v-library" class="view pad" hidden>
+    <div class="bar"><div><h2>Library</h2><p id="lline"></p></div>
+      <button id="addref">Add by hand</button><label class="btn main">Import from Zotero<input id="zot" type="file" accept=".json,.ris,.bib,.txt" hidden></label></div>
+    <div id="zhelp"></div>
+    <div id="toread" hidden><h3>To read</h3><p id="tline" class="hint"></p><form id="tform" class="tools"><label class="grow">Add any paper<input id="tq" autocomplete="off" placeholder="Paste a DOI, a link or a title"></label><button>Add</button></form><div id="tpick" class="opts" aria-live="polite"></div><div id="tlist"></div></div>
+    <div class="tools"><label class="grow">Search the library<input id="lq" type="search" placeholder="Title, author, year"></label></div>
+    <div id="llist"></div>
+  </section>
+
+  <section id="v-backup" class="view pad" hidden>
+    <h2>Backup</h2>
+    <p id="where"></p>
+    <div class="bar left"><button id="bk" class="main">Save a backup file</button><label class="btn">Restore from a file<input id="rs" type="file" accept=".json" hidden></label></div>
+    <p id="bkline"></p>
+    <label class="field">Remind me to back up<select id="remind"><option value="0">Never</option><option value="1">Every day</option><option value="7">Every week</option><option value="30">Every month</option></select></label>
+    <p class="hint">To keep it in OneDrive, choose your OneDrive folder when the file saves, or share it to the OneDrive app on the tablet. The file holds passages, categories, references, words, drafts, highlights and handwriting. PDFs are not in it, so keep those in Zotero.</p>
+    <div id="driveonly"><h2>Automatic backup</h2>
+    <p>OneDrive does not let this page save files by itself. Google Drive does. When this is on, a new dated copy goes to your own Google Drive the next time you open the page after the chosen time has passed.</p>
+    <div class="bar left"><label class="field" style="margin:0">Back up to Google Drive<select id="drive"><option value="0">Off</option><option value="1">Every day</option><option value="7">Every week</option></select></label><button id="drivenow">Back up to Drive now</button></div>
+    <p id="driveline"></p></div>
+    <div id="conn"></div>
+    <h2>Journal lists</h2>
+    <div id="jlists"></div>
+    <h2>Login code</h2>
+    <div id="lockbox"></div>
+    <h2>About you</h2>
+    <p>Used only to fill in the email that asks an author for a paper.</p>
+    <form id="me" class="tools"><label>Your name<input id="me-name"></label><label>University<input id="me-uni"></label><label class="grow">Research topic<input id="me-topic" placeholder="agri-food trade between the EU and Central Asia"></label><button>Save details</button></form>
+  </section>
+</main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="host.js"></script>
+<script src="core.js"></script>
+<script src="views.js"></script>
+<script src="reader.js"></script>
+<script src="pen.js"></script>
+<script src="live.js"></script>
+<script src="related.js"></script>
+<script src="ranks.js"></script>
+<script src="terms.js"></script>
+<script src="glossary.js"></script>
+<script src="own.js"></script>
+<script src="extras.js"></script>
+<script src="cites.js"></script>
+<script src="lock.js"></script>
+<script src="bar.js"></script>
+<script src="start.js"></script>
+<script type="module" src="desk/boot.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+// Journals where this draft could be submitted, with rank, H-index and Ministry points.
+import { h, add, btn, toast, plural } from './util.js';
+import { settings, saveSettings } from './store.js';
+const Q = window.QB, kept = new Map();
+const SORT = { fit: ['Best fit', (a, b) => b.fit - a.fit], pts: ['Ministry points', (a, b) => (b.points ?? -1) - (a.points ?? -1) || b.fit - a.fit], q: ['Q level', (a, b) => (a.q || 'Q9').localeCompare(b.q || 'Q9') || b.fit - a.fit], h: ['H-index', (a, b) => (b.h ?? -1) - (a.h ?? -1)] };
+const link = (u, t) => h('a.small', { href: u, target: '_blank', rel: 'noopener' }, t);
+const facts = j => h('p.facts', h('span', h('b', j.q || (Q.JR.none ? 'Q level ?' : 'No Q level'))), h('span', 'H-index ', h('b', String(j.h ?? 'unknown'))), h('span', h('b', j.points != null ? String(j.points) : Q.JR.at ? 'not listed' : '?'), ' Ministry points'));
+const row = (j, star) => h('article.jrow', h('strong', j.name), j.publisher && h('span.small', j.publisher), facts(j),
+  h('p.small', [j.why, j.own > 0 && `You cite it ${plural(j.own, 'time')}`, j.cites > 0 && `${plural(j.cites, 'recent paper')} there cite your sources`, j.like > 0 && `${j.like} on a similar topic`, j.fee && `Open access fee about ${j.fee.toLocaleString('en-GB')} USD${j.open ? '' : ' (often optional)'}`].filter(Boolean).join('. ')),
+  h('div.row.wrap', /^https?:/.test(j.url) && link(j.url, 'Website'), j.known && link('https://www.scimagojr.com/journalsearch.php?q=' + encodeURIComponent(j.issn || j.title), 'SCImago'), link('https://www.google.com/search?q=' + encodeURIComponent(j.name + ' journal aims and scope author guidelines'), 'Aims and guidelines'), star(j)));
+
+export function drawJournals(panel, d) {
+  const st = kept.get(d.id) || {}, set = p => { kept.set(d.id, { ...kept.get(d.id), ...p }); d.again(); }, sort = st.sort || 'fit', saved = settings().journals || [];
+  const star = j => { const on = saved.some(x => x.name === j.name); return h('button.link.small', { type: 'button', 'aria-pressed': String(on), onclick: async () => { const { name, issn, publisher, url } = j; await saveSettings({ journals: on ? saved.filter(x => x.name !== name) : [...saved, { name, issn, publisher, url }].slice(-40) }); d.again(); } }, on ? 'Remove from my list' : 'Keep in my list'); };
+  const find = async claude => { set({ busy: claude ? 'claude' : 'own', err: '' }); try { const list = await Q.findJournals({ title: d.title(), text: d.text(), refs: d.refs() }, claude); set({ busy: '', list, err: list.note || '' }); } catch (e) { set({ busy: '', err: e.message || Q.aiMsg(e) }); } };
+  add(panel, [h('p.small', Q.net ? 'Compares your title, words and cited sources with recent papers. Only the title words, a few key words and the DOIs you cite are sent to OpenAlex.' : 'Compares your title, words and cited sources with journals of your field, your library and the reference lists of your PDFs. Nothing leaves this page.'),
+    btn(st.busy ? 'Looking for journals…' : st.list ? 'Search again' : 'Find journals for this draft', () => find(), { cls: st.list ? 'small' : 'small primary', disabled: !!st.busy }), Q.hasAi() && btn(st.busy === 'claude' ? 'Claude is reading…' : 'Ask Claude too', () => find(true), { cls: 'small', disabled: !!st.busy }), st.err && h('p.small.miss', st.err)]);
+  const q = h('input', { type: 'search', value: st.q || '', placeholder: 'Food Policy', 'aria-label': 'Journal name' }), hits = h('div');
+  const look = async () => { const w = Q.norm(q.value), n = (look.n = (look.n || 0) + 1); kept.set(d.id, { ...kept.get(d.id), q: q.value }); hits.replaceChildren(); if (w.length < 3) return; let ix; try { ix = await Q.rankIndex(); } catch { hits.append(h('p.small', 'The journal list did not load. Check the connection.')); return; }
+    const l = []; for (const [k, x] of ix.name) if (w.split(' ').every(p => k.includes(p))) l.push([k, x]); l.sort((a, b) => (b[0] === w) - (a[0] === w) || (b[0].startsWith(w)) - (a[0].startsWith(w)) || (b[1].h || 0) - (a[1].h || 0)); const out = []; for (const [, x] of l.slice(0, 6)) out.push({ name: x.title, publisher: '', ...await Q.rankOf(x.issn, x.title), url: '' }); if (n === look.n) add(hits, out.length ? out.map(j => row(j, star)) : h('p.small', Q.JR.none ? 'Load the Q level list first, under Journal lists below.' : 'Not in the SCImago list.')); };
+  let t; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(look, 250); });
+  if (st.list) add(panel, [h('label.row', h('span.small', 'Sort by'), h('select', { onchange: e => set({ sort: e.target.value }) }, Object.entries(SORT).map(([k, [l]]) => h('option', { value: k, selected: k === sort }, l)))), h('div', [...st.list].sort(SORT[sort][1]).map(j => row(j, star)))]);
+  const mine = h('div'); if (saved.length) { add(panel, [h('h3', 'My list'), mine]); (async () => { const l = []; for (const j of saved) l.push({ ...j, ...await Q.rankOf(j.issn ? [j.issn] : [], j.name), name: j.name }); add(mine, l.map(j => row(j, star))); })().catch(() => {}); }
+  add(panel, [h('h3', 'Look up one journal'), q, hits]); if (st.q) look();
+  add(panel, [h('h3', 'Journal lists'), Q.listsBlock(async () => { const s = kept.get(d.id); if (s?.list) for (const j of s.list) { const k = await Q.rankOf(j.issn ? [j.issn] : [], j.name); Object.assign(j, k.known ? k : { points: k.points }); } d.again(); }),
+    h('p.small', 'The Q level is the best category of each journal. Always check the journal\u2019s own page before you submit.')]);
+}

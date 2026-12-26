@@ -1,0 +1,38 @@
+'use strict';
+// Command bar and one-letter shortcuts
+const VIEWS=[['passages','Passages','P'],['reader','Reader','R'],['search','Search papers','F'],['writing','Writing','T'],['categories','Categories','C'],['words','Words','V'],['library','Library','L'],['backup','Backup and settings','B']];
+const inEditor=()=>document.activeElement?.closest?.('.editor');
+function commands(){const out=[],ed=barRange&&vis('writing')?$('#v-writing .editor'):null,add=(t,k,f,key,w='')=>out.push({t,k,f,key,s:norm(t+' '+k+' '+w)});
+  const click=t=>()=>{const b=[...document.querySelectorAll('#v-writing button')].find(b=>b.textContent.trim().endsWith(t));b?.click()};
+  if(ed){add('Insert a formula','Writing',click('Formula'),'Ctrl M','latex equation');add('Cite a source','Writing',click('Cite'),'@');for(const[t,l]of[['Section heading','H1'],['Subsection heading','H2'],['Normal text','Text'],['Bulleted list','• List'],['Numbered list','1. List']])add(t,'Writing',()=>{const b=[...document.querySelectorAll('#v-writing .tool')].find(b=>b.textContent.trim()===l);b?.click()});add('Export to Word with citations','Writing',click('Word'),'','docx zotero');add('Export to LaTeX','Writing',click('LaTeX'),'','overleaf')}
+  for(const[v,t,k]of VIEWS)add(t,'Go to',()=>nav(v),'G '+k);
+  add('New passage or note','Do',()=>newNote(),'N');add('New draft','Do',async()=>{const id=newId(),d={title:'Untitled draft',html:'',kind:'article',created:Date.now(),u:Date.now()};S.drafts.set(id,d);await put('drafts/'+id,d);go('writing');QB.desk?.nav('doc',id)});
+  add(S.split?'Close split screen':'Split screen','Do',toggleSplit,'\\');add('Cream colour on or off','Do',()=>$('#cream').click());add('Open a PDF','Do',()=>{go('reader');$('#pdf').click()});add('Highlights in this paper','Do',()=>{go('reader');listMarks()});if(vis('reader')&&R.ref)add('Related papers for this paper','Do',listRelated,'','suggest similar');if(vis('reader')&&R.doc)add('Contents: tables, figures, sections','Do',listParts);add('To-read list','Go to',()=>{go('library');setTimeout(()=>$('#toread').scrollIntoView(),60)});add('Search on EBSCO','Do',()=>{go('search');$('#sfq').focus()});add('Suggested papers','Do',()=>{SF.state='';SF.list=[];go('search');drawFind()},'','related recommend');add('Update the journal lists','Do',()=>{go('backup');setTimeout(()=>$('#jlists').scrollIntoView(),150)},'','ministry points quartile q level h-index scimago');add('Undo in the reader','Do',undo,'Ctrl Z');add('Export passages to Excel','Do',()=>{go('passages');exportXlsx()});if(LOCK?.hash)add('Lock the page','Do',()=>lockNow());add('Keyboard shortcuts','Help',showKeys,'?');
+  for(const[id,r]of S.refs){const pdf=!!S.reading.get(id)?.name;add(cite(r)+': '+(r.title||''),pdf?'Open paper':'Reference',()=>{if(pdf)openRef(id);else{go('library');$('#lq').value=r.title||'';drawLibrary()}})}
+  for(const[id,d]of S.drafts)add(d.title||'Untitled draft','Open draft',()=>QB.desk?.nav('doc',id));
+  for(const c of catList())add(catPath(c).join(' > '),'Category '+dot(c),()=>{S.filter=c;shown=60;go('passages');paint()});
+  for(const[,w]of S.words)add(w.word,'Word',()=>dialog({title:w.word,text:[w.def,w.mine&&'You wrote: '+w.mine,w.uz].filter(Boolean).join('  |  '),ok:''}));
+  return out}
+let barRange=null;
+function openBar(start=''){if($('#dlg').open||$('#lock')||document.querySelector('dialog[open]'))return;const s=getSelection();barRange=inEditor()&&s.rangeCount?s.getRangeAt(0).cloneRange():null;
+  const all=commands(),d=$('#dlg'),q=h('input',{id:'barq',type:'search',autocomplete:'off',placeholder:'Type a paper, category, word or action','aria-label':'Command bar',value:start}),out=h('div',{id:'barlist',role:'listbox'});let cur=0,list=[];
+  const back=()=>{if(barRange){const e=$('#v-writing .editor');if(e){e.focus();s.removeAllRanges();s.addRange(barRange)}}},pick=c=>{d.onclose=null;d.close();d.classList.remove('cmdbar');back();const f=c.f;setTimeout(f,30)};
+  const draw=()=>{const w=norm(q.value).split(' ').filter(Boolean);list=(w.length?all.filter(c=>w.every(x=>c.s.includes(x))).sort((a,b)=>(b.s.startsWith(w[0])-a.s.startsWith(w[0]))):all.filter(c=>/Writing|Go to|Do|Help/.test(c.k)&&!/^Open|^Cat/.test(c.k))).slice(0,40);cur=Math.min(cur,Math.max(0,list.length-1));
+    fill(out,list.length?list.map((c,i)=>h('button',{type:'button',role:'option',class:i===cur?'cur':'','aria-selected':String(i===cur),onclick(){pick(c)}},h('span',{class:'t'},c.t),h('span',{class:'hint'},c.k),c.key&&h('kbd',{},c.key))):h('p',{class:'hint'},'Nothing found.'));$('.cur',out)?.scrollIntoView({block:'nearest'})};
+  q.oninput=()=>{cur=0;draw()};q.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();cur=Math.max(0,Math.min(list.length-1,cur+(e.key==='ArrowDown'?1:-1)));draw()}else if(e.key==='Escape'){e.preventDefault();d.close()}else if(e.key==='Enter'){e.preventDefault();if(list[cur])pick(list[cur])}};
+  d.classList.add('cmdbar');fill(d,q,out);d.onclose=()=>{d.classList.remove('cmdbar');back()};d.showModal();draw();q.focus()}
+function newNote(){if(!vis('passages')&&!vis('reader'))go('passages');setDraft({ref:vis('reader')?R.ref||undefined:undefined},true);if(vis('reader')&&!vis('passages'))openSide();$('#cap-text',cap).focus()}
+function showKeys(){const row=(k,t)=>h('div',{class:'krow'},h('kbd',{},k),h('span',{},t));dialog({title:'Keyboard shortcuts',ok:'',node:h('div',{class:'keys'},h('p',{class:'hint'},'Single letters work only when you are not typing in a box, so they never clash with Chrome.'),row('Ctrl K  or  /','Command bar. In a draft, / works on an empty line'),row('G then a letter','Go to a section: P passages, R reader, F search, T writing, C categories, V words, L library'),row('N','New passage or note'),row('\\','Split screen on or off'),
+    h('h3',{},'In the reader, with text selected'),row('H','Highlight it'),row('S','Save it as a passage'),row('W','Look it up'),h('h3',{},'In the reader'),row('1 to 5','Highlighter colour'),row('+ and -','Zoom'),row('Ctrl Z, Ctrl Y','Undo and redo'),h('h3',{},'In a draft'),row('@','Cite a source'),row('$x$','Type a formula directly'),row('Ctrl M','Formula and formula library'),row('Ctrl B, Ctrl I','Bold and italic'),row('Ctrl S','Save now'))})}
+let gAt=0;
+addEventListener('keydown',e=>{if($('#lock')||e.isComposing)return;const k=e.key,mod=e.ctrlKey||e.metaKey,typing=e.target.closest?.('input,textarea,select,[contenteditable=true]');
+  if(mod&&!e.altKey&&!e.shiftKey&&k.toLowerCase()==='k'){e.preventDefault();return openBar()}
+  if(mod&&!e.altKey&&!e.shiftKey&&k.toLowerCase()==='m'&&inEditor()){e.preventDefault();return[...document.querySelectorAll('#v-writing .tool')].find(b=>b.textContent.includes('Formula'))?.click()}
+  if(k==='/'&&!mod&&inEditor()){const n=getSelection().anchorNode,p=(n?.nodeType===3?n.parentElement:n)?.closest?.('p,li');if(p&&!p.textContent.replace(/\u200b/g,'').trim()){e.preventDefault();openBar()}return}
+  if(typing||mod||e.altKey||document.querySelector('dialog[open]'))return;const l=k.toLowerCase();
+  if(gAt&&Date.now()-gAt<1500){gAt=0;const v=VIEWS.find(x=>x[2].toLowerCase()===l);if(v){e.preventDefault();return nav(v[0])}}
+  if(k==='/'){e.preventDefault();return openBar()}if(k==='?'){return showKeys()}if(l==='g'){gAt=Date.now();return}if(l==='n'){e.preventDefault();return newNote()}if(k==='\\'){return toggleSplit()}
+  if(!vis('reader')||!R.doc)return;const s=getSelection();
+  if('hsw'.includes(l)&&l.length===1&&s.rangeCount&&!s.isCollapsed&&box.contains(s.anchorNode)){e.preventDefault();offer(s.getRangeAt(0));if(picked)act({h:'hl',s:'save',w:'word'}[l]);return}
+  if(/^[1-5]$/.test(k)){T.hl=Object.keys(HLS)[k-1];setTool('hl')}else if(k==='+'||k==='=')$('#zin').click();else if(k==='-')$('#zout').click()});
+$('#barbtn').onclick=()=>openBar();

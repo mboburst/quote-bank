@@ -1,0 +1,38 @@
+# Quote bank
+
+A quiet literature-review tool that runs in the browser: read PDFs with a pen, save passages under coded categories, search papers, and write with citations.
+
+No build step and no server. Open the site, or serve this folder with any static file server.
+
+## What it does
+
+- **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
+- **Passages.** Three-level categories coded like customs tariff headings, suggestions made on your own device that learn from what you filed before, filters, gaps, export to Excel.
+- **Search.** Papers from OpenAlex with citation counts, citing papers and references.
+- **Suggestions.** Papers connected with the one you read that are not in your library, ranked by shared sources. The page reads the reference lists of your own PDFs, so this also works without any service. Add them to your library and to Zotero.
+- **Reading aids.** Tap a citation to see which paper it is. A contents list jumps to tables, figures and sections. A to-read list takes a DOI, a link or a title.
+- **Writing.** Drafts with `@` for sources and saved passages, a LaTeX formula library for trade indices, gravity and CGE models, and export to Word with live Zotero citations, or to LaTeX.
+- **Beside the draft.** A reference list that builds itself, a structure checklist for each section, and journals that may suit the paper, with Q level, H-index and Ministry points.
+- **Words.** A glossary of trade terms and a dictionary of 74,000 English words, 30,000 of them with Uzbek. Both are part of the page.
+- **EBSCO.** Opens your university's EBSCO in a new tab with your words filled in. You sign in there; the page never sees your password.
+- **Split screen, command bar (Ctrl K), one-letter shortcuts (press ?), cream page colour, login code.**
+
+## Your data
+
+Everything is saved in your own browser. Nothing you save is part of this repository.
+
+- **Backup and settings** saves and restores a backup file.
+- **Zotero:** paste your own key once. References update each time you open the page, and new papers can be added to Zotero if the key allows writing.
+- **OpenAlex:** paste a free key for search and suggestions. The journal finder sends the title words, a few key words and the DOIs you cite. When you open a paper, its DOI or title is sent to OpenAlex to find related papers.
+- **Claude:** optional, with your own API key. The page's own methods always answer first. Claude runs only when you press a button that names it, or to read your handwriting. It can be switched off under Backup.
+- **Sync:** optional, through a *private* GitHub repository of your own. The page refuses a public one.
+
+Keys stay in the browser where you typed them. They are not in backups or sync. The login code locks the screen; it does not encrypt the data.
+
+## Services used
+
+OpenAlex, Zotero, Claude API, LanguageTool, dictionaryapi.dev and MyMemory (only for words that the built-in dictionary lacks), and the libraries PDF.js, KaTeX and ExcelJS from public CDNs. Each is contacted only when you use the feature that needs it. Fonts load from Google Fonts.
+
+The Q levels and H-index of journals (SCImago Journal Rank) and the points of the Polish Ministry come from the official files that you load yourself. Both lists have an Update button under Backup and in the Journals tab: download the newest official file and choose it there.
+
+The dictionary comes from Princeton WordNet and UzWordnet (CC BY-SA 4.0). See `dict/README.md`.
