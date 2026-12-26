@@ -11,7 +11,7 @@ No build step and no server. Open the site, or serve this folder with any static
 - **Notes.** Pages to write on, beside your papers: squares, small squares, lines, dots, Cornell or blank. Pen, highlighter, eraser and typed text work as on a paper. Notes go into folders, open and close in tabs, and can be saved as a PDF. The Quick note button is also in Writing.
 - **Lock the size** of the page, so that two fingers only scroll. Highlights can have round or square ends.
 - **Timer.** Reading time, break, and again. It rings when it is hidden too. Choose the sound in Settings.
-- **Voice recorder** (website only) for a paper or a note. Recordings stay on the device: they are not in the backup or the sync, so save the important ones as a file.
+- **Voice recorder** (website only) for a paper or a note. Recordings stay on the device: they are not in the backup or the sync, so save the important ones as a file. When you listen again, what you wrote during the recording is faint and gets its colour back at the moment you wrote it. Tap something you wrote to hear that moment.
 - **Voices.** The website has 24 voices in nine accents that run on the device, after one download of about 90 MB. Without them the voice of your device reads.
 - **Handwriting to text.** In a draft, press Handwrite and write anywhere on the page with a pen. The words go in at the cursor; a tap moves it, and a finger scrolls. On the website a small model (PP-OCRv6 small, PaddlePaddle, Apache 2.0, about 25 MB with its runtime, loaded once from Hugging Face and jsDelivr) together with a word list reads it on your device. Inside Claude, Claude reads it.
 - **Hold to select.** With the pen on, hold it still on a word to select it, and move on to select more.

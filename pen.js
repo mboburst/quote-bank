@@ -61,7 +61,7 @@ const inkBox=k=>boxes(k),boxOf=k=>{const a=unpack(k).flatMap(s=>s.a),x=a.filter(
 // on the line itself first, then anywhere on a written word (arrows and circles count only on the line)
 function hitInk(q,on){const x=q.x*1000,y=q.y*1000*q.p.h/q.p.w,all=inkOf(q.n);return(all.find(([,k])=>unpack(k).some(s=>nearStroke(dense(s.a),x,y,on?7:14)))||!on&&all.find(([,k])=>k.strokes.length>2&&inBox(inkBox(k),x,y,6)))?.[0]}
 // one place for taps: returns true when something was opened
-function openAt(cx,cy){const q=at(cx,cy);if(!q)return false;const ink=k=>{closeMarks();hideBubble();askInk(k,q.n);return true},k=hitInk(q,true);if(k)return ink(k);endInk();const w=hitWord(q);if(w){closeMarks();bubble(w.hl,S.words.get(w.id),w.id);return true}
+function openAt(cx,cy){const q=at(cx,cy);if(!q)return false;if(window.replayTap&&replayTap(q))return true;const ink=k=>{closeMarks();hideBubble();askInk(k,q.n);return true},k=hitInk(q,true);if(k)return ink(k);endInk();const w=hitWord(q);if(w){closeMarks();bubble(w.hl,S.words.get(w.id),w.id);return true}
   const m=hitMark(q);if(m){pickMark(m);return true}const p=hitPassage(q);if(p){closeMarks();editPassage(p);return true}
   const l=hitInk(q);return l?ink(l):T.tool!=='word'&&citeAt(cx,cy)}
 
@@ -111,21 +111,22 @@ async function askWord(id,hl){const w=S.words.get(id);bubble(hl,{word:w.word},nu
 function unmark(id,hl){const w=S.words.get(id);if(!w)return;const key=JSON.stringify(hl),x={...w,spots:(w.spots||[]).filter(s=>!(s.ref===R.ref&&JSON.stringify(s.hl)===key))};S.words.set(id,x);drawHL();put('words/'+id,x).catch(()=>{});toast('Mark removed. The word stays in your word bank.')}
 
 // ---- handwriting. A stroke is stored as "colour,width|x y x y", in thousandths of the page width.
-// Strokes from the first version have no colour part and stay blue.
+// Strokes from the first version have no colour part and stay blue. A third part is the time it was begun, in tenths of a second,
+// so that a recording can show what was written when. Strokes without it use the time of their group.
 let I=null,inkT,line=null,lineT=0;
 const pathOf=a=>{if(a.length<4)return`M${a[0]} ${a[1]}l.1 0`;let d=`M${a[0]} ${a[1]}`;for(let i=2;i<a.length-2;i+=2)d+=`Q${a[i]} ${a[i+1]} ${(a[i]+a[i+2])/2} ${(a[i+1]+a[i+3])/2}`;return d+`L${a[a.length-2]} ${a[a.length-1]}`};
-const readStroke=s=>{s=String(s);const i=s.indexOf('|'),[c,w]=i<0?['blue',2.4]:s.slice(0,i).split(',');return{c:INKS[c]?c:'blue',w:Math.min(12,+w||2.4),a:s.slice(i+1).split(' ').map(Number),raw:s}};
+const readStroke=s=>{s=String(s);const i=s.indexOf('|'),[c,w,t]=i<0?['blue',2.4]:s.slice(0,i).split(',');return{c:INKS[c]?c:'blue',w:Math.min(12,+w||2.4),t:t?parseInt(t,36)*100:0,head:i<0?'blue,2.4':s.slice(0,i),a:s.slice(i+1).split(' ').map(Number),raw:s}};
 const kept=f=>{const m=new WeakMap;return k=>{if(!k)return f(k);let v=m.get(k);if(!v)m.set(k,v=f(k));return v}};
-const unpack=kept(k=>(k?.strokes||[]).map(readStroke));
+const unpack=kept(k=>(k?.strokes||[]).map(r=>{const s=readStroke(r);s.t=s.t||Date.parse(k.at)||0;return s}));
 const boxes=kept(boxOf);
 const inkOf=n=>[...S.ink].filter(([,k])=>k.ref===refNow()&&k.p===n);
 const strokeEl=s=>{const e=document.createElementNS(SVG,'path');e.setAttribute('d',pathOf(s.a));e.setAttribute('stroke',INKS[s.c]);e.setAttribute('stroke-width',s.w);return e};
-function drawInk(n){const p=R.pages[n-1];if(!p?.ink)return;p.ink.setAttribute('viewBox',`0 0 1000 ${1000*p.h/p.w}`);const want=inkOf(n).flatMap(([,k])=>unpack(k)),had=p.lines||(p.lines=[]);let i=0;while(i<had.length&&i<want.length&&had[i].raw===want[i].raw)i++;for(const x of had.splice(i))x.el.remove();const fresh=want.slice(i).map(s=>({raw:s.raw,el:strokeEl(s)}));had.push(...fresh);$('.insel',p.ink)?.remove();p.ink.append(...fresh.map(x=>x.el));if(line?.p===n)p.ink.append(line.el);const k=I?.sel&&I.p===n&&S.ink.get(I.id);if(k){const[a,b,c,d]=inkBox(k),r=document.createElementNS(SVG,'rect');for(const[x,v]of Object.entries({x:a-8,y:b-8,width:c-a+16,height:d-b+16,rx:6,class:'insel'}))r.setAttribute(x,v);p.ink.append(r)}}
+function drawInk(n){const p=R.pages[n-1];if(!p?.ink)return;p.ink.setAttribute('viewBox',`0 0 1000 ${1000*p.h/p.w}`);const want=inkOf(n).flatMap(([,k])=>unpack(k)),had=p.lines||(p.lines=[]);let i=0;while(i<had.length&&i<want.length&&had[i].raw===want[i].raw)i++;for(const x of had.splice(i))x.el.remove();const fresh=want.slice(i).map(s=>({raw:s.raw,t:s.t,el:strokeEl(s)}));had.push(...fresh);$('.insel',p.ink)?.remove();p.ink.append(...fresh.map(x=>x.el));if(line?.p===n)p.ink.append(line.el);const k=I?.sel&&I.p===n&&S.ink.get(I.id);if(k){const[a,b,c,d]=inkBox(k),r=document.createElementNS(SVG,'rect');for(const[x,v]of Object.entries({x:a-8,y:b-8,width:c-a+16,height:d-b+16,rx:6,class:'insel'}))r.setAttribute(x,v);p.ink.append(r)}if(window.replayPaint)replayPaint(n)}
 const pt=(e,n,b=R.pages[n-1].e.getBoundingClientRect())=>{const k=1000/b.width;return[Math.round((e.clientX-b.left)*k*10)/10,Math.round((e.clientY-b.top)*k*10)/10]};
 function inkDown(e){clearTimeout(inkT);if(I?.sel)endInk();const q=at(e.clientX,e.clientY);if(!q?.p.ink)return;if(I&&(I.p!==q.n||I.done||JSON.stringify(S.ink.get(I.id)?.strokes||[]).length>90000))I=null;
-  const s={c:T.ink,w:WIDTHS[T.w],a:pt(e,q.n)};line={...s,p:q.n,el:strokeEl(s)};q.p.ink.append(line.el)}
+  const s={c:T.ink,w:WIDTHS[T.w],a:pt(e,q.n)};line={...s,t:Math.floor(Date.now()/100).toString(36),p:q.n,el:strokeEl(s)};q.p.ink.append(line.el)}
 function inkMove(e){if(!line)return;const c=e.getCoalescedEvents?.(),b=R.pages[line.p-1].e.getBoundingClientRect();for(const v of c?.length?c:[e]){const[x,y]=pt(v,line.p,b),a=line.a;if(Math.hypot(x-a[a.length-2],y-a[a.length-1])>.8)a.push(x,y)}if(!lineT)lineT=requestAnimationFrame(()=>{lineT=0;line?.el.setAttribute('d',pathOf(line.a))})}
-function inkUp(){if(!line)return;const l=line;line=null;l.el.remove();if(!I)I={id:inkOf(l.p).find(([,k])=>JSON.stringify(k.strokes).length<90000&&inBox(inkBox(k),l.a[0],l.a[1],18))?.[0]||newId(),p:l.p};const old=S.ink.get(I.id)||null,doc={ref:refNow(),p:l.p,at:old?.at||new Date().toISOString(),strokes:[...(old?.strokes||[]),l.c+','+l.w+'|'+l.a.join(' ')]};commit([['ink',I.id,old,doc]]);clearTimeout(inkT);inkT=setTimeout(endInk,4000)}
+function inkUp(){if(!line)return;const l=line;line=null;l.el.remove();if(!I)I={id:inkOf(l.p).find(([,k])=>JSON.stringify(k.strokes).length<90000&&inBox(inkBox(k),l.a[0],l.a[1],18))?.[0]||newId(),p:l.p};const old=S.ink.get(I.id)||null,doc={ref:refNow(),p:l.p,at:old?.at||new Date().toISOString(),strokes:[...(old?.strokes||[]),l.c+','+l.w+','+l.t+'|'+l.a.join(' ')]};commit([['ink',I.id,old,doc]]);clearTimeout(inkT);inkT=setTimeout(endInk,4000)}
 const yRange=k=>{const p=R.pages[k.p-1],f=p.w/p.h/1000,ys=unpack(k).flatMap(s=>s.a.filter((_,i)=>i%2));return[Math.min(...ys)*f,Math.max(...ys)*f]};
 const gapTo=(k,hl)=>{const[a,b]=yRange(k);let g=9;for(const z of hl||[])if(z.p===k.p)for(const r of z.r)g=Math.min(g,Math.max(0,r[1]-b,a-r[1]-r[3]));return g};
 function nearest(k,list,max){let best=null,d=max;const[a,b]=yRange(k),mid=(a+b)/2;for(const[id,hl]of list){const g=gapTo(k,hl);if(g>max)continue;const z=hl.find(z=>z.p===k.p),m=g+Math.abs(z.r[0][1]-mid)/20;if(m<d){d=m;best=id}}return best}
@@ -151,7 +152,7 @@ let swept=null;
 // only handwriting. A highlight goes away when you tap it and choose Delete
 function erase(e){const q=at(e.clientX,e.clientY);ring(e);if(!q)return;const x=q.x*1000,y=q.y*1000*q.p.h/q.p.w,rad=ERASER[T.es];swept=swept||new Map;let hit=false;
   const cut=(col,id,doc,next)=>{const key=col+id;if(!swept.has(key))swept.set(key,[col,id,doc,next]);else swept.get(key)[3]=next;next?S[col].set(id,next):S[col].delete(id);dirty[col].set(id,next);hit=true};
-  for(const[id,k]of inkOf(q.n)){let ch=false;const left=unpack(k).flatMap(s=>{const d=dense(s.a);if(!nearStroke(d,x,y,rad))return[s.raw];ch=true;return T.precise?split(d,x,y,rad).map(a=>s.c+','+s.w+'|'+a.join(' ')):[]});if(ch)cut('ink',id,k,left.length?{...k,strokes:left}:null)}
+  for(const[id,k]of inkOf(q.n)){let ch=false;const left=unpack(k).flatMap(s=>{const d=dense(s.a);if(!nearStroke(d,x,y,rad))return[s.raw];ch=true;return T.precise?split(d,x,y,rad).map(a=>s.head+'|'+a.join(' ')):[]});if(ch)cut('ink',id,k,left.length?{...k,strokes:left}:null)}
   if(hit)drawHL(q.n)}
 // points at most 3 apart, so a small eraser cannot slip between them
 function dense(a){const o=[a[0],a[1]];for(let i=2;i<a.length;i+=2){const x0=a[i-2],y0=a[i-1],n=Math.ceil(Math.hypot(a[i]-x0,a[i+1]-y0)/3);for(let j=1;j<=n;j++)o.push(Math.round((x0+(a[i]-x0)*j/n)*10)/10,Math.round((y0+(a[i+1]-y0)*j/n)*10)/10)}return o}
@@ -193,7 +194,7 @@ $('#selbar').onclick=e=>{const a=e.target.dataset.a;if(a)act(a)};
 $('#sideclose').onclick=closeSide;
 
 // typing on a note: a tap on typed words picks them, a tap beside them starts new words
-function tapText(x,y){const q=at(x,y),m=q&&hitMark(q);if(m&&S.marks.get(m)?.ty){if(M.includes(m))typeAt(x,y,m);else pickMark(m);return}if(M.length)return closeMarks();typeAt(x,y)}
+function tapText(x,y){const q=at(x,y),m=q&&hitMark(q);if(q&&window.replayTap&&replayTap(q))return;if(m&&S.marks.get(m)?.ty){if(M.includes(m))typeAt(x,y,m);else pickMark(m);return}if(M.length)return closeMarks();typeAt(x,y)}
 
 // ---- pen, finger and mouse
 box.addEventListener('pointerdown',e=>{lastType=e.pointerType;if(!R.doc||!e.isPrimary||e.target.closest('#bubble')||pinch)return;const pen=e.pointerType==='pen',flip=pen&&(e.button===5||e.button===2);

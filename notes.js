@@ -47,11 +47,11 @@ function notePanel(){const n=theNote();if(!n)return;const at=Math.min(R.cur,n.pa
 
 // ---- typed words on a note page
 const TX={f:14,l:24};
-function typeAt(cx,cy,id){const old=id&&S.marks.get(id),q=old?{n:old.hl[0].p,p:R.pages[old.hl[0].p-1]}:at(cx,cy);if(!q?.p?.hl)return;hideBubble();closeMarks();$('.typing')?.blur();let[x,y,w]=old?old.hl[0].r[0]:[Math.min(q.x,.8),q.y,0];
+function typeAt(cx,cy,id){const old=id&&S.marks.get(id),q=old?{n:old.hl[0].p,p:R.pages[old.hl[0].p-1]}:at(cx,cy);if(!q?.p?.hl)return;const begun=new Date().toISOString();hideBubble();closeMarks();$('.typing')?.blur();let[x,y,w]=old?old.hl[0].r[0]:[Math.min(q.x,.8),q.y,0];
   if(!old){const t=pagesOf()[q.n-1],top=y*NH;y=(t==='lines'||t==='cornell'?Math.max(0,Math.floor((top-48)/24)*24+48+3):Math.max(0,top-TX.l/2))/NH;w=+(.965-x).toFixed(4)}
   const a=h('textarea',{class:'typing',rows:1,value:old?.text||'','aria-label':'Typed note',style:`left:${x*100}%;top:${y*100}%;width:${w*100}%;color:${INKS[old?.color||T.ink]}`}),grow=()=>{a.style.height='0';a.style.height=a.scrollHeight+'px'};let done=false;
   const end=()=>{if(done)return;done=true;const t=a.value.replace(/\s+$/,''),H=a.scrollHeight/q.p.e.offsetHeight;a.remove();if(old)q.p.hsig=null;if(!t){if(old)commit([['marks',id,old,null]]);else drawHL(q.n);return}if(old&&old.text===t)return drawHL(q.n);
-    commit([['marks',id||newId(),old||null,{...(old||{ref:refNow(),color:T.ink,ty:1,at:new Date().toISOString()}),text:t.slice(0,6000),hl:[{p:q.n,r:[[x,y,w,H].map(v=>+v.toFixed(4))]}]}]])};
+    commit([['marks',id||newId(),old||null,{...(old||{ref:refNow(),color:T.ink,ty:1,at:begun}),text:t.slice(0,6000),hl:[{p:q.n,r:[[x,y,w,H].map(v=>+v.toFixed(4))]}]}]])};
   a.oninput=grow;a.onblur=end;a.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')a.blur()};for(const n of['pointerdown','pointerup','click','touchstart'])a.addEventListener(n,e=>e.stopPropagation());if(old)for(const e of $$('.typed',q.p.hl))if(e.dataset.id===id)e.hidden=true;q.p.e.append(a);grow();a.focus({preventScroll:true});const r=a.getBoundingClientRect(),b=box.getBoundingClientRect();if(r.bottom>b.bottom-60)box.scrollTop+=r.bottom-b.bottom+120}
 
 // ---- save a note as a PDF, page by page as it looks
