@@ -42,15 +42,15 @@
     <div id="rtabs"><div id="tabs"></div><select id="rref" aria-label="Other papers in your library"></select><label class="btn quiet">Open PDF<input id="pdf" type="file" accept="application/pdf,.pdf" hidden></label></div>
     <div id="rbar">
       <div id="tools" role="toolbar" aria-label="Pen tools"></div>
-      <div id="ropts"><span id="rpage"></span><button id="zout" class="ico" aria-label="Zoom out">−</button><button id="zin" class="ico" aria-label="Zoom in">+</button>
+      <div id="ropts"><button id="rpage" class="quiet" title="Go to a page"></button><button id="zout" class="ico" aria-label="Zoom out">−</button><button id="zin" class="ico" aria-label="Zoom in">+</button>
       <select id="rmode" aria-label="Page colour"><option value="sepia">Cream</option><option value="paper">White</option><option value="night">Night</option></select>
-      <button id="marks" class="quiet">Highlights</button><button id="parts" class="quiet">Contents</button><button id="relbtn" class="quiet" hidden>Related papers</button><button id="finger" class="quiet" aria-pressed="false">Use finger</button><button id="full" class="quiet" aria-pressed="false">Full page</button></div>
+      <button id="marks" class="quiet">Highlights</button><button id="parts" class="quiet">Contents</button><button id="findbtn" class="quiet">Find</button><button id="snip" class="quiet" aria-pressed="false">Picture</button><button id="listen" class="quiet" aria-pressed="false">Listen</button><button id="relbtn" class="quiet" hidden>Related papers</button><button id="finger" class="quiet" aria-pressed="false">Use finger</button><button id="full" class="quiet" aria-pressed="false">Full page</button></div>
     </div>
     <div id="rwrap">
       <div id="pages" tabindex="0" aria-label="PDF pages"><div id="rempty"></div></div>
       <aside id="side"><button id="sideclose" class="quiet">Close</button><div id="marklist"></div><div id="cap-reader"></div></aside>
     </div>
-    <div id="selbar" hidden><span></span><button data-a="hl" class="main">Highlight</button><button data-a="save">Save passage</button><button data-a="word">Look up</button><button data-a="no" class="quiet">Cancel</button></div>
+    <div id="selbar" hidden><button data-a="save" class="main">Save passage</button><button data-a="word">Look up</button></div>
     <div id="inkbar" hidden></div>
     <div id="markbar" hidden></div>
   </section>
@@ -129,6 +129,7 @@
 <script src="own.js"></script>
 <script src="extras.js"></script>
 <script src="cites.js"></script>
+<script src="tools.js"></script>
 <script src="lock.js"></script>
 <script src="bar.js"></script>
 <script src="start.js"></script>

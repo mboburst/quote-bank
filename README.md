@@ -6,7 +6,9 @@ No build step and no server. Open the site, or serve this folder with any static
 
 ## What it does
 
-- **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
+- **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
+- **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device, underline, and go to a page.
+- **Speak a comment.** Press Speak beside "Your comment" and talk in English. Chrome turns speech into text with Google's service, so the sound leaves your device while you speak.
 - **Passages.** Three-level categories coded like customs tariff headings, suggestions made on your own device that learn from what you filed before, filters, gaps, export to Excel.
 - **Search.** Papers from OpenAlex with citation counts, citing papers and references.
 - **Suggestions.** Papers connected with the one you read that are not in your library, ranked by shared sources. The page reads the reference lists of your own PDFs, so this also works without any service. Add them to your library and to Zotero.

@@ -21,11 +21,11 @@ const cap=h('form',{id:'cap'},
   h('div',{id:'cap-sugs'}),h('div',{id:'cap-cats',class:'row'}),
   h('div',{},h('input',{id:'cap-find',autocomplete:'off','aria-label':'Find or add a category',placeholder:'Find a category, or add: Logistics > Weaknesses > Storage'}),h('div',{id:'cap-opts',class:'opts'})),
   h('div',{id:'cap-ref'}),
-  h('div',{class:'two2'},h('label',{},'Page',h('input',{id:'cap-page',inputmode:'text',autocomplete:'off'})),h('label',{},'Your comment',h('input',{id:'cap-note',autocomplete:'off',placeholder:'Why does it matter?'}))),
+  h('div',{class:'two2'},h('label',{},'Page',h('input',{id:'cap-page',inputmode:'text',autocomplete:'off'})),h('div',{class:'cmt'},h('label',{for:'cap-note'},'Your comment'),h('button',{type:'button',id:'cap-say',class:'quiet','aria-pressed':'false',title:'Speak in English and it is written down'},'Speak'),h('textarea',{id:'cap-note',rows:2,autocomplete:'off',placeholder:'Why does it matter?'}))),
   h('label',{},'Position in the debate',h('select',{id:'cap-st'},h('option',{value:''},'Not marked'),h('option',{value:'supports'},'Supports my argument'),h('option',{value:'contradicts'},'Contradicts my argument'))),
   h('div',{class:'row'},h('button',{id:'cap-save',class:'main'},'Save passage'),h('button',{type:'button',id:'cap-clear',class:'quiet'},'Clear')));
 
-function showDraft(){ $('#cap-text',cap).value=D.text;$('#cap-page',cap).value=D.page||'';$('#cap-note',cap).value=D.note||'';$('#cap-st',cap).value=D.stance||'';$('#cap-title',cap).textContent=(D.id?'Edit ':'Add ')+(D.kind==='note'?(D.id?'my note':'a note of mine'):(D.id?'passage':'a passage'));$('#cap-clear',cap).textContent=D.id?'Cancel':'Clear';$('#cap-find',cap).value='';drawDup();drawOpts();drawCats();drawRef();drawAI()}
+function showDraft(){if(typeof stopHearing==='function')stopHearing(true);$('#cap-text',cap).value=D.text;$('#cap-page',cap).value=D.page||'';$('#cap-note',cap).value=D.note||'';$('#cap-st',cap).value=D.stance||'';$('#cap-title',cap).textContent=(D.id?'Edit ':'Add ')+(D.kind==='note'?(D.id?'my note':'a note of mine'):(D.id?'passage':'a passage'));$('#cap-clear',cap).textContent=D.id?'Cancel':'Clear';$('#cap-find',cap).value='';drawDup();drawOpts();drawCats();drawRef();drawAI()}
 function setDraft(d,why){if(D.text.trim()&&!D.id&&why){lastDraft=D;toast('The last passage was not saved.','Bring it back',()=>{D=lastDraft;AI={state:'idle'};showDraft();hot()})}D={...blank(),...d};AI={state:'idle'};aiRun++;showDraft();if(typeof drawHL==='function')drawHL()}
 const catBtn=(c,extra,on)=>h('button',{type:'button',class:on?'on':'',onclick(){toggleCat(c)}},h('span',{class:'code'},dot(c)),' '+catPath(c).join(' › '),extra&&h('small',{},extra));
 function toggleCat(c){D.cats=D.cats.includes(c)?D.cats.filter(x=>x!==c):[...D.cats,c];drawCats();drawAI();hot()}
@@ -53,7 +53,7 @@ function drawRef(open){const id=curRef(),r=S.refs.get(id),box=$('#cap-ref',cap);
 let dupT;
 cap.oninput=e=>{const t=e.target;if(t.id==='cap-text'){D.text=t.value;clearTimeout(dupT);dupT=setTimeout(()=>{drawDup();runAI()},300)}else if(t.id==='cap-page')D.page=t.value;else if(t.id==='cap-note')D.note=t.value;else if(t.id==='cap-st')D.stance=t.value;else if(t.id==='cap-find')return drawOpts();else return;hot()};
 $('#cap-text',cap).onpaste=()=>setTimeout(()=>{D.text=$('#cap-text',cap).value;drawDup();runAI()});
-$('#cap-ask',cap).onclick=askAI;
+$('#cap-ask',cap).onclick=askAI;$('#cap-say',cap).onclick=()=>dictate($('#cap-note',cap),$('#cap-say',cap));
 $('#cap-find',cap).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#cap-opts button',cap)?.click()}};
 $('#cap-clear',cap).onclick=()=>{setDraft({});hot();closeSide()};
 cap.onsubmit=async e=>{e.preventDefault();const text=D.text.trim();if(!text)return toast('Paste or highlight a passage first.');
