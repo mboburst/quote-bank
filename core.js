@@ -5,7 +5,7 @@ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelect
 function h(tag,props,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props||{})){if(v==null||v===false)continue;if(k.startsWith('on'))e[k]=v;else if(k==='class')e.className=v;else if(k==='value')e.value=v;else e.setAttribute(k,v===true?'':v)}e.append(...kids.flat(9).filter(x=>x!=null&&x!==false));return e}
 const fill=(node,...kids)=>node.replaceChildren(...kids.flat(9).filter(x=>x!=null&&x!==false));
 
-const S={cats:new Map,base:new Map,catDocs:new Map,refs:new Map,chunks:new Map,chunkOf:new Map,passages:new Map,words:new Map,reading:new Map,ink:new Map,marks:new Map,drafts:new Map,fixes:new Map,wlog:new Map,settings:{},ready:{},view:'passages',split:'',filter:''};
+const S={cats:new Map,base:new Map,catDocs:new Map,refs:new Map,chunks:new Map,chunkOf:new Map,passages:new Map,words:new Map,reading:new Map,ink:new Map,marks:new Map,drafts:new Map,fixes:new Map,wlog:new Map,notes:new Map,settings:{},ready:{},view:'passages',split:'',filter:''};
 let db=null,ask=null,files=null,saver=null,mcp=null;
 
 const today=(d=new Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');

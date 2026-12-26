@@ -59,6 +59,7 @@ $('#gaps').onclick=()=>{gapsOnly=!gapsOnly;drawSched()};
 $('#addtop').onclick=()=>newCat('');
 $('#sq').oninput=e=>{schedQ=e.target.value;drawSched()};
 $('#wform').onsubmit=e=>{e.preventDefault();const w=$('#wq').value;if(!w.trim())return;$('#wq').value='';lookup($('#wcard'),w,'',{})};
+$('#wsrc').onchange=e=>{wsrc=e.target.value;drawWords()};
 $('#lq').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{lshown=60;drawLibrary()},150)};
 $('#zot').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};
 $('#addref').onclick=()=>editRef();
@@ -70,7 +71,7 @@ $('#drive').onchange=e=>{setting({drive:+e.target.value});if(+e.target.value){au
 $('#me').onsubmit=e=>{e.preventDefault();setting({me:{name:$('#me-name').value.trim(),uni:$('#me-uni').value.trim(),topic:$('#me-topic').value.trim()}});toast('Details saved')};
 
 // which stored data each section shows, so writing with the pen does not redraw the rest
-const TREE=['categories','base'],USES={passages:['passages','library','marks','ink','reading','meta','drafts',...TREE],reader:['passages','library','marks','ink','reading','words','meta',...TREE],search:['library','meta','reading'],categories:['passages',...TREE],words:['words','meta'],library:['library','passages','reading','meta']};
+const TREE=['categories','base'],USES={passages:['passages','library','marks','ink','reading','meta','drafts',...TREE],reader:['passages','library','marks','ink','reading','words','notes','meta',...TREE],search:['library','meta','reading'],categories:['passages',...TREE],words:['words','meta'],library:['library','passages','reading','meta']};
 let loaded=false;
 // the PDF engine loads in a quiet moment, so the first paper opens at once
 const warm=()=>{if(S.reading.size)(window.requestIdleCallback||(f=>setTimeout(f,1500)))(()=>lib(PDFJS+'pdf.min.js').catch(()=>{}))};
@@ -84,7 +85,7 @@ function listen(){
   const own=()=>{S.cats=new Map([...S.base,...S.catDocs].filter(([,c])=>c.name&&!c.gone))};
   db.doc('meta/categories').onSnapshot(s=>{S.base=new Map(Object.entries(s.data()?.items||{}).map(([k,name])=>[k,{name}]));own();ok('base',s)},err);
   db.collection('categories').onSnapshot(s=>{S.catDocs=new Map(s.docs.map(d=>[d.id,d.data()]));own();ok('categories',s)},err);
-  const cols={passages:'passages',words:'words',reading:'reading',ink:'ink',marks:'marks',drafts:'drafts',fixes:'fixes',wlog:'wlog'};
+  const cols={passages:'passages',words:'words',reading:'reading',ink:'ink',marks:'marks',drafts:'drafts',fixes:'fixes',wlog:'wlog',notes:'notes'};
   for(const[c,k]of Object.entries(cols))db.collection(c).onSnapshot(s=>{S[k]=new Map(s.docs.map(d=>[d.id,d.data()]));if(dirty[k])overlay(k);ok(c,s)},err);
   db.collection('library').onSnapshot(s=>{
     S.refs=new Map;S.chunks=new Map;S.chunkOf=new Map;

@@ -29,6 +29,7 @@ export function add(el, kids) {
 export const clear = el => { el.replaceChildren(); return el; };
 
 const ICONS = {
+  note: 'M6 3.500h12v17H6zM9 8h6M9 12h6M9 16h3.500',
   research: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3 3 3.5 6 3.5 9S15 18 12 21c-3-3-3.5-6-3.5-9S9 6 12 3Z',
   tex: 'M18 5H6l6 7-6 7h12M18 5v2M18 17v2',
   lock: 'M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1ZM8 11V7a4 4 0 0 1 8 0v4',

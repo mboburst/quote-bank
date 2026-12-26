@@ -4,11 +4,11 @@ const SVG='http://www.w3.org/2000/svg';
 const INKS={black:'#1a1a1a',red:'#b03a2e',blue:'#3553a4',green:'#2f7d52',purple:'#6d28d9'};
 const HLS={red:'Red',green:'Green',yellow:'Yellow',blue:'Blue',purple:'Purple'};
 const WIDTHS=[1.6,2.6,4.2];
-const T={tool:'hl',hl:'yellow',ink:'red',w:1,es:1,precise:false,u:false};
+const T={tool:'hl',hl:'yellow',ink:'red',w:1,es:1,precise:false,u:false,tip:'r'};
 try{const o=JSON.parse(localStorage.getItem('qb-tool')||'{}');if(['sel','hl','word','save','pen','erase'].includes(o.tool))T.tool=o.tool;if(HLS[o.hl])T.hl=o.hl;if(INKS[o.ink])T.ink=o.ink;if(WIDTHS[o.w])T.w=o.w;if(o.es>=0&&o.es<3)T.es=o.es;T.precise=!!o.precise;T.u=!!o.u}catch{}
 const hlName=c=>HLS[c]||'';
 const ERASER=[7,16,32]; // radius in thousandths of the page width
-const refNow=()=>R.ref||'_tmp';
+const refNow=()=>R.ref||noteKey()||'_tmp';
 
 // ---- documents that change with the pen: shown at once, stored after a short pause
 const dirty={ink:new Map,marks:new Map};
@@ -27,19 +27,23 @@ const undo=()=>step(past,future,2),redo=()=>step(future,past,3);
 // ---- toolbar
 const icon=d=>{const s=document.createElementNS(SVG,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');for(const x of d.split('|')){const p=document.createElementNS(SVG,'path');p.setAttribute('d',x);s.append(p)}return s};
 const TOOLS=[['sel','Select','M6 3l12 9-5.500 1L16 19l-2.500 1.500-3-6L6 18z'],['hl','Highlight','M9 14l-3 3v3h5l1.500-2|M9 14l8-10 4 3.500-8.500 10z|M3 21h18'],['pen','Pen','M4 20l1.500-5L16 4.500l3.500 3.500L9 18.500z|M14 6.500l3.500 3.500'],['word','Word','M4 19L9.500 5h1L16 19|M6 14h8|M17 11h4M19 9v4'],['save','Passage','M7 4h10v16l-5-4-5 4z'],['erase','Eraser','M8 19l-4.500-4.500L13 5l6.500 6.500L12 19z|M8.500 9.500l6.500 6.500|M8 19h12']];
+TOOLS.push(['text','Type','M5 6.500V5h14v1.500|M12 5v14|M9 19h6']);
+const toolFits=k=>R.note?!['sel','word','save'].includes(k):k!=='text';
 let toolSig='';
-function drawTools(){const sig=JSON.stringify([T,!!past.length,!!future.length]);if(sig===toolSig)return;toolSig=sig;
+function drawTools(){const sig=JSON.stringify([T,!!past.length,!!future.length,!!R.note]);if(sig===toolSig)return;toolSig=sig;
   const btn=(props,...k)=>h('button',{type:'button',...props},...k);
   const sw=(set,cur,pick,cls)=>Object.keys(set).map(c=>btn({class:'sw '+cls,'aria-pressed':String(c===cur),'aria-label':cls==='hlc'?hlName(c):c,title:cls==='hlc'?hlName(c):c,onclick(){pick(c)}},h('i',{class:cls+' c-'+c})));
   fill($('#tools'),
     btn({class:'ico','aria-label':'Undo',title:'Undo',disabled:!past.length,onclick:undo},icon('M9 6L4 11l5 5|M4 11h10a5 5 0 010 10h-2')),
     btn({class:'ico','aria-label':'Redo',title:'Redo',disabled:!future.length,onclick:redo},icon('M15 6l5 5-5 5|M20 11H10a5 5 0 000 10h2')),
     h('span',{class:'sep'}),
-    TOOLS.map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-label':n,title:n,'aria-pressed':String(T.tool===k),onclick(){setTool(k)}},icon(d),h('span',{},n))),
+    TOOLS.filter(x=>toolFits(x[0])).map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-label':n,title:n,'aria-pressed':String(T.tool===k),onclick(){setTool(k)}},icon(d),h('span',{},n))),
     !['sel','word','save'].includes(T.tool)&&h('span',{class:'sep'}),
-    T.tool==='hl'&&[sw(HLS,T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'tl','aria-pressed':String(T.u),'aria-label':'Underline',title:'Underline: draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},icon('M7 4v7a5 5 0 0010 0V4|M5 20h14'))],
+    T.tool==='hl'&&[sw(HLS,T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'tl','aria-pressed':String(T.u),'aria-label':'Underline',title:'Underline: draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},icon('M7 4v7a5 5 0 0010 0V4|M5 20h14')),
+      !T.u&&btn({class:'tl tip','aria-label':T.tip==='r'?'Round ends. Tap for square':'Square ends. Tap for round',title:T.tip==='r'?'Round ends':'Square ends',onclick(){T.tip=T.tip==='r'?'s':'r';keepTool()}},icon(T.tip==='r'?'M8 8.500h8a3.500 3.500 0 010 7H8a3.500 3.500 0 010-7z':'M4.500 8.500h15v7h-15z'))],
     T.tool==='erase'&&[ERASER.map((w,i)=>btn({class:'sw','aria-pressed':String(T.es===i),'aria-label':['Small','Medium','Large'][i]+' eraser',onclick(){T.es=i;keepTool()}},h('i',{class:'ring',style:`width:${10+i*8}px;height:${10+i*8}px`}))),
       btn({class:'opt','aria-pressed':String(T.precise),title:'Rub out only the part you touch',onclick(){T.precise=!T.precise;keepTool()}},T.precise?'Part of a line':'Whole line')],
+    T.tool==='text'&&sw(INKS,T.ink,c=>{T.ink=c;keepTool()},'inkc'),
     T.tool==='pen'&&[sw(INKS,T.ink,c=>{T.ink=c;keepTool()},'inkc'),h('span',{class:'sep'}),WIDTHS.map((w,i)=>btn({class:'sw','aria-pressed':String(T.w===i),'aria-label':['Thin','Medium','Thick'][i]+' line',onclick(){T.w=i;keepTool()}},h('i',{class:'dot',style:`width:${3+i*3}px;height:${3+i*3}px`})))]);
   box.dataset.tool=T.tool;box.dataset.hl=T.hl}
 function keepTool(){try{localStorage.setItem('qb-tool',JSON.stringify(T))}catch{}drawTools()}
@@ -63,20 +67,21 @@ function openAt(cx,cy){const q=at(cx,cy);if(!q)return false;const ink=k=>{closeM
 
 // ---- coloured highlights
 let M=[];
-function addMark(hl,text){hl=hl.filter(z=>z.r.length);if(!hl.length)return;commit([['marks',newId(),null,{ref:refNow(),hl,color:T.hl,...(T.u&&{u:1}),text:text.slice(0,6000),at:new Date().toISOString()}]])}
-function pickMark(id){M=M.includes(id)?M.filter(x=>x!==id):[...M,id];drawMarkBar();drawHL()}
+function addMark(hl,text){hl=hl.filter(z=>z.r.length);if(!hl.length)return;commit([['marks',newId(),null,{ref:refNow(),hl,color:T.hl,...(T.u?{u:1}:{e:T.tip==='s'?'s':'r'}),text:text.slice(0,6000),at:new Date().toISOString()}]])}
+function pickMark(id){if(S.marks.get(id)?.ty||M.some(x=>S.marks.get(x)?.ty))M=M.filter(x=>x===id);M=M.includes(id)?M.filter(x=>x!==id):[...M,id];drawMarkBar();drawHL()}
 function closeMarks(){if(!M.length)return;M=[];drawMarkBar();drawHL()}
 const inOrder=ids=>ids.map(id=>[id,S.marks.get(id)]).filter(x=>x[1]).sort(([,a],[,b])=>a.hl[0].p-b.hl[0].p||(Math.abs(a.hl[0].r[0][1]-b.hl[0].r[0][1])>.006?a.hl[0].r[0][1]-b.hl[0].r[0][1]:a.hl[0].r[0][0]-b.hl[0].r[0][0]));
-function drawMarkBar(){const b=$('#markbar');b.hidden=!M.length;if(!M.length)return;const list=inOrder(M),saved=M.length===1&&[...S.passages].find(([,p])=>(p.marks||[]).includes(M[0]))?.[0],text=list.map(x=>x[1].text).filter(Boolean).join(' [...] '),o=!saved&&text&&overlapOf({text,ref:R.ref}),wide=o&&/grows|part/.test(o.how);
+function drawMarkBar(){const b=$('#markbar');b.hidden=!M.length;if(!M.length)return;if(M.length===1&&S.marks.get(M[0])?.ty){const id=M[0],m=S.marks.get(id);return fill(b,h('span',{class:'swrow'},Object.keys(INKS).map(c=>h('button',{class:'sw','aria-label':'Make it '+c,'aria-pressed':String(m.color===c),onclick(){commit([['marks',id,m,{...m,color:c}]]);drawMarkBar()}},h('i',{class:'inkc c-'+c})))),
+    h('button',{class:'main',onclick(){typeAt(0,0,id)}},'Edit'),h('button',{onclick(){saveMarks([[id,m]],m.text)}},'Add to passages'),h('button',{onclick(){copy(m.text,'Text')}},'Copy'),h('button',{class:'bad',onclick(){M=[];commit([['marks',id,m,null]]);drawMarkBar()}},'Delete'),h('button',{class:'quiet',onclick:closeMarks},'Close'))}const list=inOrder(M),saved=M.length===1&&[...S.passages].find(([,p])=>(p.marks||[]).includes(M[0]))?.[0],text=list.map(x=>x[1].text).filter(Boolean).join(' [...] '),o=!saved&&text&&overlapOf({text,ref:R.ref}),wide=o&&/grows|part/.test(o.how);
   fill(b,h('span',{class:'swrow'},Object.keys(HLS).map(c=>h('button',{class:'sw','aria-label':'Make it '+hlName(c),'aria-pressed':String(list.every(x=>x[1].color===c)),onclick(){commit(list.map(([id,m])=>['marks',id,m,{...m,color:c}]));drawMarkBar()}},h('i',{class:'hlc c-'+c})))),
     saved?h('button',{class:'main',onclick(){M=[];drawMarkBar();editPassage(saved)}},'Open passage'):o&&!wide?h('button',{class:'main',onclick(){M=[];drawMarkBar();drawHL();editPassage(o.id)}},'Open saved passage'):[wide&&h('button',{class:'main',onclick(){const d=markDraft(list,text);M=[];drawMarkBar();widen(o,d)}},'Update saved passage'),text&&h('button',{class:wide?'':'main',onclick(){saveMarks(list,text)}},wide?'Save as a new one':M.length>1?'Save '+M.length+' as one passage':'Save as passage')],
     text&&h('button',{onclick(){copy(text,'Text')}},'Copy'),
     h('button',{class:'bad',onclick(){const l=list;M=[];commit(l.map(([id,m])=>['marks',id,m,null]));drawMarkBar()}},'Delete'),h('button',{class:'quiet',onclick:closeMarks},'Close'),
     M.length===1&&!saved&&h('span',{class:'hint tip'},'Tap more highlights to join them.'))}
-const markDraft=(list,text)=>{const hl=mergeHl(list.flatMap(x=>x[1].hl));return{text,hl,marks:R.ref?list.map(x=>x[0]):null,page:String(printed(hl[0].p)),ref:R.ref||undefined}};
+const markDraft=(list,text)=>{if(R.note)return{text,kind:'note',hl:null,marks:null,page:'',ref:theNote()?.ref||undefined};const hl=mergeHl(list.flatMap(x=>x[1].hl));return{text,hl,marks:R.ref?list.map(x=>x[0]):null,page:String(printed(hl[0].p)),ref:R.ref||undefined}};
 function saveMarks(list,text){setDraft(markDraft(list,text),true);M=[];drawMarkBar();drawHL();hot();openSide();runAI()}
 function openSide(list){if(!list&&vis('passages')){closeSide();$('#v-passages .col').scrollTo({top:0});return}fill($('#marklist'),list||[]);$('#cap-reader').hidden=!!list;$('#side').classList.add('open');$('#side').scrollTop=0}
-function loose(ref){const ps=[...S.passages.values()].filter(p=>p.ref===ref),inP=new Set(ps.flatMap(p=>p.marks||[])),txt=ps.map(p=>squash(p.text)).join('\n');return[...S.marks].filter(([id,m])=>m.ref===ref&&!m.skip&&!inP.has(id)&&(m.text||'').split(/\s+/).length>3&&!txt.includes(squash(m.text))).map(x=>x[0])}
+function loose(ref){const ps=[...S.passages.values()].filter(p=>p.ref===ref),inP=new Set(ps.flatMap(p=>p.marks||[])),txt=ps.map(p=>squash(p.text)).join('\n');return[...S.marks].filter(([id,m])=>m.ref===ref&&!m.skip&&!m.ty&&!inP.has(id)&&(m.text||'').split(/\s+/).length>3&&!txt.includes(squash(m.text))).map(x=>x[0])}
 let looseT;
 function countLoose(){clearTimeout(looseT);looseT=setTimeout(countNow,250)}
 function countNow(){const n=R.doc?loose(refNow()).length:0;face($('#marks'),'marks','Highlights'+(n?' ('+n+' not saved)':''),n)}
@@ -129,7 +134,7 @@ const nearPassage=k=>nearest(k,[...S.passages].filter(([,p])=>R.ref&&p.ref===R.r
 // handwriting simply stays on the page. Tapping it with a finger or the mouse shows what can be done with it
 function askInk(id,n){clearTimeout(inkT);const k=S.ink.get(id);if(!k)return;const was=I?.sel&&I.p;I={id,p:n,sel:true};if(was&&was!==n)drawInk(was);drawInk(n);
   const wid=nearWord(k),w=S.words.get(wid),note=[...S.passages].find(([,p])=>p.ink===id)?.[0];I.word=wid;
-  fill($('#inkbar'),note?h('button',{class:'main',onclick(){endInk();editPassage(note)}},'Open the note'):[w&&h('button',{class:'main',onclick(){useInk('word')}},'Add to the word “'+w.word+'”'),h('button',{class:w?'':'main',onclick(){useInk('note')}},'Add to notes')],h('button',{class:'bad',onclick(){endInk();commit([['ink',id,S.ink.get(id),null]])}},'Delete'),h('button',{class:'quiet',onclick:endInk},'Close'));$('#inkbar').hidden=false}
+  fill($('#inkbar'),note?h('button',{class:'main',onclick(){endInk();editPassage(note)}},'Open the note'):[w&&h('button',{class:'main',onclick(){useInk('word')}},'Add to the word “'+w.word+'”'),h('button',{class:w?'':'main',onclick(){useInk('note')}},R.note?'Add to passages':'Add to notes')],h('button',{class:'bad',onclick(){endInk();commit([['ink',id,S.ink.get(id),null]])}},'Delete'),h('button',{class:'quiet',onclick:endInk},'Close'));$('#inkbar').hidden=false}
 function endInk(){clearTimeout(inkT);const n=I?.sel&&I.p;I=null;$('#inkbar').hidden=true;if(n)drawInk(n)}
 function inkImage(strokes){const all=strokes.flatMap(s=>s.a),xs=all.filter((_,i)=>!(i%2)),ys=all.filter((_,i)=>i%2),x0=Math.min(...xs)-20,y0=Math.min(...ys)-20,w=Math.max(...xs)-x0+20,H=Math.max(...ys)-y0+20,k=Math.min(4,1500/Math.max(w,H)),c=h('canvas');c.width=w*k;c.height=H*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.scale(k,k);g.translate(-x0,-y0);g.lineWidth=2.4;g.lineCap=g.lineJoin='round';g.strokeStyle='#000';for(const s of strokes)g.stroke(new Path2D(pathOf(s.a)));return new Promise(r=>c.toBlob(r,'image/png'))}
 async function useInk(how,typed){const J=I,bar=$('#inkbar'),k=S.ink.get(J?.id);if(!k)return endInk();J.done=true;const free=typed||!(ai()||HOST&&handSaved()),hint=free?'Type what you wrote.':(ai()?'Claude':'The page')+' read this. Correct it if needed.';let text='';if(!free)fill(bar,h('span',{},(ai()?'Claude is':'The page is')+' reading your handwriting...'));
@@ -139,7 +144,7 @@ async function useInk(how,typed){const J=I,bar=$('#inkbar'),k=S.ink.get(J?.id);i
   const near=nearPassage(k),q=S.passages.get(near);
   if(q){const r=await dialog({title:'Save your note',fields:[{id:'t',label:hint,value:text,area:4},{id:'as',label:'Save it as',options:[['c','A comment on “'+q.text.slice(0,50)+'...”'],['n','A separate note']],value:'c'}],ok:'Continue'});if(!r?.t)return;text=r.t;
     if(r.as==='c'){const x={...S.passages.get(near)};x.note=[x.note,text].filter(Boolean).join('\n');S.passages.set(near,x);await put('passages/'+near,x).then(()=>toast('Added to the passage as your comment')).catch(()=>{});return}}
-  setDraft({text,kind:'note',ink:R.ref?J.id:null,page:String(printed(k.p)),ref:R.ref||undefined},true);hot();openSide();runAI()}
+  setDraft({text,kind:'note',ink:R.ref?J.id:null,page:R.note?'':String(printed(k.p)),ref:R.ref||theNote()?.ref||undefined},true);hot();openSide();runAI()}
 
 // ---- eraser: handwriting by the stroke, highlights whole. One sweep is one undo step
 let swept=null;
@@ -187,15 +192,18 @@ $('#selbar').onmousedown=e=>e.preventDefault();$('#selbar').onpointerdown=()=>{p
 $('#selbar').onclick=e=>{const a=e.target.dataset.a;if(a)act(a)};
 $('#sideclose').onclick=closeSide;
 
+// typing on a note: a tap on typed words picks them, a tap beside them starts new words
+function tapText(x,y){const q=at(x,y),m=q&&hitMark(q);if(m&&S.marks.get(m)?.ty){if(M.includes(m))typeAt(x,y,m);else pickMark(m);return}if(M.length)return closeMarks();typeAt(x,y)}
+
 // ---- pen, finger and mouse
 box.addEventListener('pointerdown',e=>{lastType=e.pointerType;if(!R.doc||!e.isPrimary||e.target.closest('#bubble')||pinch)return;const pen=e.pointerType==='pen',flip=pen&&(e.button===5||e.button===2);
   if(!pen&&e.pointerType!=='mouse'&&!box.classList.contains('finger'))return;if(e.button>0&&!flip)return;if(e.pointerType==='mouse'&&(e.offsetX>e.target.clientWidth&&e.target===box))return;
-  if(pen)lastPen=Date.now();if(picked)getSelection().removeAllRanges();hideSel();hideBubble();drag={x:e.clientX,y:e.clientY,t:e.timeStamp,pt:e.pointerType,moved:false,do:flip?'erase':T.tool};try{box.setPointerCapture(e.pointerId)}catch{}
+  if(pen)lastPen=Date.now();if(picked)getSelection().removeAllRanges();hideSel();hideBubble();drag={x:e.clientX,y:e.clientY,t:e.timeStamp,pt:e.pointerType,moved:false,do:flip?'erase':T.tool};if(e.target.closest('.morep'))return void(drag=null);try{box.setPointerCapture(e.pointerId)}catch{}
   if(drag.do==='pen'){closeMarks();inkDown(e)}else if(drag.do==='erase'){closeMarks();erase(e)}else drag.a=caret(e.clientX,e.clientY);if(pen&&(drag.do==='pen'||drag.do==='hl')){const d=drag;d.hold=setTimeout(()=>holdPen(d),d.do==='pen'?480:750)}});
 // writing writes. Holding the pen still on a word selects it, and moving on makes the selection longer. The tool stays the same
 function holdPen(d){if(drag!==d||d.up||d.far)return;const c=caret(d.x,d.y);if(!c)return;const r=snap(c,c);if(!r.toString().trim()||![...r.getClientRects()].some(q=>d.x>q.left-5&&d.x<q.right+5&&d.y>q.top-4&&d.y<q.bottom+4))return;line?.el.remove();line=null;d.do='sel';d.held=true;d.a=c;d.b=null;tapped=null;setSel(r);navigator.vibrate?.(12)}
 box.addEventListener('pointermove',e=>{if(!drag)return;if(e.pointerType==='pen')lastPen=Date.now();if(!drag.far&&!drag.held&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>7){drag.far=true;clearTimeout(drag.hold)}if(drag.do==='pen')return inkMove(e);if(drag.do==='erase')return erase(e);if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)drag.moved=true;const c=caret(e.clientX,e.clientY);if(!c)return;if(!drag.a){drag.a=c;return}drag.b=c;if(drag.moved)setSel(snap(drag.a,c))});
-box.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;setTimeout(()=>{if(drag===d)drag=null},60);d.up=true;clearTimeout(d.hold);if(d.held){const r=d.b&&d.moved?snap(d.a,d.b):snap(d.a,d.a);setSel(r);closeMarks();return offer(r)}const quick=d.pt!=='mouse'&&!d.far&&e.timeStamp-d.t<320&&(d.do!=='pen'||d.t-lastInk>900||tapped);if(d.pt!=='touch'&&!d.far&&!d.moved&&d.do!=='erase'&&e.timeStamp-d.t<400&&(d.do!=='pen'||d.t-lastInk>900)&&tapRead(e.clientX,e.clientY)){line?.el.replaceWith();line=null;tapped=null;return}if(!quick)tapped=null;else if(twice(e.clientX,e.clientY,e.timeStamp,d.do))return;if(d.do==='pen'){if(e.pointerType!=='pen'&&(!I||I.by!==e.pointerType)&&line?.a.length<=4){const el=line.el,l=line;line=null;if(openAt(e.clientX,e.clientY)){el.remove();return}line=l}inkUp();if(I)I.by=e.pointerType;if(quick&&tapped)tapped.ch=past.at(-1);else lastInk=e.timeStamp;return}if(d.do==='erase')return eraseUp();
+box.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;setTimeout(()=>{if(drag===d)drag=null},60);d.up=true;clearTimeout(d.hold);if(d.held){const r=d.b&&d.moved?snap(d.a,d.b):snap(d.a,d.a);setSel(r);closeMarks();return offer(r)}const quick=d.pt!=='mouse'&&!d.far&&e.timeStamp-d.t<320&&(d.do!=='pen'||d.t-lastInk>900||tapped);if(d.pt!=='touch'&&!d.far&&!d.moved&&d.do!=='erase'&&e.timeStamp-d.t<400&&(d.do!=='pen'||d.t-lastInk>900)&&tapRead(e.clientX,e.clientY)){line?.el.replaceWith();line=null;tapped=null;return}if(!quick)tapped=null;else if(twice(e.clientX,e.clientY,e.timeStamp,d.do))return;if(d.do==='pen'){if(e.pointerType!=='pen'&&(!I||I.by!==e.pointerType)&&line?.a.length<=4){const el=line.el,l=line;line=null;if(openAt(e.clientX,e.clientY)){el.remove();return}line=l}inkUp();if(I)I.by=e.pointerType;if(quick&&tapped)tapped.ch=past.at(-1);else lastInk=e.timeStamp;return}if(d.do==='erase')return eraseUp();if(d.do==='text'){if(!d.moved)setTimeout(()=>tapText(e.clientX,e.clientY));return}
   if(!d.moved){if(openAt(e.clientX,e.clientY))return;closeMarks();if(d.do!=='hl'&&d.a&&!(d.do==='sel'&&d.pt==='mouse')){const r=snap(d.a,d.a);if(r.toString().trim()){setSel(r);offer(r,d.do==='word')}}return}
   closeMarks();if(d.a&&d.b){const r=snap(d.a,d.b),n=r.endContainer;let o=r.endOffset;if(d.do==='save')while(o<n.length&&/[.,;:!?)”"]/.test(n.data[o]))o++;r.setEnd(n,o);setSel(r);offer(r,true)}
   else if(d.do==='hl'){ // figures and scanned pages have no text: mark the area itself
@@ -210,12 +218,12 @@ const span2=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 function endTouch(){if(drag&&!drag.up){clearTimeout(drag.hold);if(drag.do==='erase')eraseUp();line?.el.remove();line=null;drag=null}}
 box.addEventListener('touchstart',e=>{if(e.target.closest('#bubble'))return;if((drag&&!drag.up&&drag.pt!=='touch')||Date.now()-lastPen<600){if(e.cancelable)e.preventDefault();tch=null;return}const n=e.touches.length;if(n===1){t1=e.timeStamp;tch=null;return}if(!R.doc)return;if(e.cancelable)e.preventDefault();
   if(!tch){endTouch();tapped=null;hideBubble();tch={t:t1,n,at:new Map,off:false};pinch={d:span2(e.touches),z:R.zoom,on:false}}tch.n=Math.max(tch.n,n);tch.last=e.timeStamp;for(const t of e.touches)if(!tch.at.has(t.identifier))tch.at.set(t.identifier,[t.clientX,t.clientY])},{passive:false});
-box.addEventListener('touchmove',e=>{if(tch)for(const t of e.touches){const a=tch.at.get(t.identifier);if(a&&Math.hypot(t.clientX-a[0],t.clientY-a[1])>14)tch.off=true}if(!pinch||e.touches.length!==2)return;if(e.cancelable)e.preventDefault();const t=e.touches,d=span2(t);if(!pinch.on){if(Math.abs(d-pinch.d)<12)return;pinch.on=true;pinch.d=d;if(tch)tch.off=true}setZoom(pinch.z*d/pinch.d,(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2,true)},{passive:false});
-box.addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){const on=pinch.on;setTimeout(()=>pinch=null,80);if(on){pinch.on=false;setZoom(R.zoom)}}
+box.addEventListener('touchmove',e=>{if(tch)for(const t of e.touches){const a=tch.at.get(t.identifier);if(a&&Math.hypot(t.clientX-a[0],t.clientY-a[1])>14)tch.off=true}if(!pinch||e.touches.length!==2)return;if(e.cancelable)e.preventDefault();const t=e.touches,d=span2(t);if(ZL.on){const y=(t[0].clientY+t[1].clientY)/2;if(tch?.off&&pinch.y!=null)box.scrollTop+=pinch.y-y;pinch.y=y;return}if(!pinch.on){if(Math.abs(d-pinch.d)<12)return;pinch.on=true;pinch.d=d;if(tch)tch.off=true}if(ZL.on)return;setZoom(pinch.z*d/pinch.d,(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2,true)},{passive:false});
+box.addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){const on=pinch.on;setTimeout(()=>pinch=null,80);if(on&&!ZL.on){pinch.on=false;setZoom(R.zoom)}}
   if(tch&&!e.touches.length){const g=tch;tch=null;if(!g.off&&e.timeStamp-g.t<450&&g.last-g.t<250&&g.n<4){if(e.cancelable)e.preventDefault();const u=g.n===2;toast((u?undo():redo())?(u?'Undone':'Redone'):u?'Nothing to undo':'Nothing to redo')}}});
 box.addEventListener('touchcancel',()=>{tch=null;pinch=null});
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);if(drag||!vis('reader'))return;selT=setTimeout(()=>{if(drag)return;const s=getSelection();if(!s.rangeCount||s.isCollapsed){live=null;if(Date.now()-pressed>700)hideSel();return}if(box.contains(s.anchorNode)&&box.contains(s.focusNode)){const r=s.getRangeAt(0);if(picked&&!$('#selbar').hidden&&r.toString()===picked.range.toString())return;if(T.tool==='hl')liveMark(r);else offer(r)}},350)});
-box.addEventListener('click',e=>{if(drag||pinch||lastType!=='touch'||!getSelection().isCollapsed||e.target.closest('#bubble'))return;if(tapRead(e.clientX,e.clientY))return;if(twice(e.clientX,e.clientY,e.timeStamp,T.tool))return;hideBubble();if(!openAt(e.clientX,e.clientY)){closeMarks();if(!picked)hideSel()}});
+box.addEventListener('click',e=>{if(drag||pinch||lastType!=='touch'||!getSelection().isCollapsed||e.target.closest('#bubble'))return;if(e.target.closest('.morep,.typing'))return;if(T.tool==='text')return tapText(e.clientX,e.clientY);if(tapRead(e.clientX,e.clientY))return;if(twice(e.clientX,e.clientY,e.timeStamp,T.tool))return;hideBubble();if(!openAt(e.clientX,e.clientY)){closeMarks();if(!picked)hideSel()}});
 addEventListener('keydown',e=>{if(!vis('reader')||e.target.closest?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;const z=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase();if(z==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(z==='y'){e.preventDefault();redo()}else if(e.key==='Escape'){hideBubble();closeMarks();endInk();hideSel();if(isMax())setMax(false)}});
 
 $('#finger').onclick=e=>{const on=box.classList.toggle('finger');e.currentTarget.setAttribute('aria-pressed',on)};

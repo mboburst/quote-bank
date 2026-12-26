@@ -7,12 +7,17 @@ No build step and no server. Open the site, or serve this folder with any static
 ## What it does
 
 - **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
-- **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
+- **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
+- **Notes.** Pages to write on, beside your papers: squares, small squares, lines, dots, Cornell or blank. Pen, highlighter, eraser and typed text work as on a paper. Notes go into folders, open and close in tabs, and can be saved as a PDF. The Quick note button is also in Writing.
+- **Lock the size** of the page, so that two fingers only scroll. Highlights can have round or square ends.
+- **Timer.** Reading time, break, and again. It rings when it is hidden too. Choose the sound in Settings.
+- **Voice recorder** (website only) for a paper or a note. Recordings stay on the device: they are not in the backup or the sync, so save the important ones as a file.
+- **Voices.** The website has 24 voices in nine accents that run on the device, after one download of about 90 MB. Without them the voice of your device reads.
 - **Handwriting to text.** In a draft, press Handwrite and write anywhere on the page with a pen. The words go in at the cursor; a tap moves it, and a finger scrolls. On the website a small model (PP-OCRv6 small, PaddlePaddle, Apache 2.0, about 25 MB with its runtime, loaded once from Hugging Face and jsDelivr) together with a word list reads it on your device. Inside Claude, Claude reads it.
 - **Hold to select.** With the pen on, hold it still on a word to select it, and move on to select more.
 - **Icons.** Drawn for this tool (icons.js). Point at one, or hold a finger or the pen on it, to see its name.
 - **Pronunciation.** American English in IPA from the CMU Pronouncing Dictionary, and a Listen button that uses the voice of your device.
-- **Speak a comment.** Press Speak beside "Your comment" and talk in English. Chrome turns speech into text with Google's service, so the sound leaves your device while you speak.
+- **Speak a comment.** Press Speak beside "Your comment" and talk in English. Chrome turns speech into text with Google's service, so the sound leaves your device while you speak. If the device has no such service, the website can write it down by itself, on the device, after one download of 67 MB.
 - **Passages.** Three-level categories coded like customs tariff headings, suggestions made on your own device that learn from what you filed before, filters, gaps, export to Excel.
 - **Search.** Papers from OpenAlex with citation counts, citing papers and references.
 - **Suggestions.** Papers connected with the one you read that are not in your library, ranked by shared sources. The page reads the reference lists of your own PDFs, so this also works without any service. Add them to your library and to Zotero.
@@ -38,6 +43,8 @@ Keys stay in the browser where you typed them. They are not in backups or sync. 
 ## Services used
 
 OpenAlex, Zotero, Claude API, LanguageTool, dictionaryapi.dev and MyMemory (only for words that the built-in dictionary lacks), and the libraries PDF.js, KaTeX, ExcelJS, pdf-lib (MIT), fontkit (MIT) and ONNX Runtime (MIT) from public CDNs, and for handwriting the model PP-OCRv6 small by PaddlePaddle (Apache 2.0, about 25 MB with its runtime, kept on the device) from Hugging Face. Each is contacted only when you use the feature that needs it. Fonts load from Google Fonts. The PDF export uses the fonts in `fonts/`: STIX Two (SIL Open Font License) and the KaTeX fonts (MIT and SIL Open Font License, see the files there).
+
+The voices: Piper, `en_GB-vctk-medium` (MIT), trained on the VCTK corpus of the University of Edinburgh (CC BY 4.0). Speech to text: Moonshine base by Useful Sensors (MIT). The sounds of words come from phonemizer.js (Apache 2.0) with eSpeak NG (GPL 3.0). All are loaded from public CDNs and are not part of this repository.
 
 The Q levels and H-index of journals (SCImago Journal Rank) and the points of the Polish Ministry come from the official files that you load yourself. Both lists have an Update button under Settings and in the Journals tab: download the newest official file and choose it there.
 

@@ -1,7 +1,7 @@
 'use strict';
 // PDF reader. Pen highlights at once, fingers scroll, mouse and long-press use normal selection.
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';
-const R={doc:null,ref:null,pages:[],zoom:1,name:'',token:0,obs:null,cur:1};
+const R={doc:null,ref:null,note:null,pages:[],zoom:1,name:'',token:0,obs:null,cur:1};
 const box=$('#pages'),isMax=()=>document.body.classList.contains('max');
 
 // a copy of each PDF in this browser, so a paper opens at once and works if the stored copy cannot be fetched
@@ -45,17 +45,18 @@ async function matchRef(doc,f){const meta=await doc.getMetadata().catch(()=>null
       h('button',{type:'button',onclick(){end(null)}},'Use the file name'),h('button',{type:'button',onclick(){manual({title:meta?.info?.Title||''})}},'Type it in'),
       h('button',{type:'button',class:'main',async onclick(){const r=await frontOf(doc).catch(()=>({}));if(!done)manual(r)}},'Fill in from page one'))));
     d.onclose=()=>{if(!done)res(null)};d.showModal()})}
-async function openRef(id,page){go('reader');if(R.ref===id&&R.doc){if(page)toPage(page);return}
+async function openRef(id,page){if(String(id).startsWith('note-'))return openNote(id.slice(5),page);go('reader');if(R.ref===id&&R.doc){if(page)toPage(page);return}
   const rd=S.reading.get(id);if(!rd)return;readerEmpty('Opening '+cite(S.refs.get(id))+'...');
   let blob=await local('get',id);
   if(!blob&&rd.asset){try{if(HOST)blob=await HOST.file(rd.asset);else{const r=await fetch('/_blob/'+rd.asset);if(!r.ok)throw 0;blob=await r.blob()};local('put',id,blob)}catch{blob=null}}
   if(!blob){readerEmpty('This paper is not on this device');$('#rempty .empty').append(h('button',{class:'main',onclick(){pickPdf(id)}},'Choose the PDF again'));return}
   try{const doc=await loadPdf(await blob.arrayBuffer());await show(doc,id,rd.name);adopt(doc,id);useRef(id);addTab(id);if(!D.id){D.ref=undefined;drawRef()}toPage(page||rd.last||1)}catch(e){console.error(e);readerEmpty('This PDF could not be opened')}}
 
-async function show(doc,ref,name){R.token++;hideBubble();endInk();closeMarks();flush();past=[];future=[];for(const c in dirty)for(const[id,d]of dirty[c])if(d?.ref==='_tmp'){dirty[c].delete(id);S[c].delete(id)}R.obs?.disconnect();if(R.doc&&R.doc!==doc)R.doc.destroy();$$('.page',box).forEach(p=>p.remove());if(R.doc&&R.doc!==doc&&$('#side h3')?.textContent==='Contents')closeSide();Object.assign(R,{doc,ref,name,pages:[],cur:1});$('#rempty').hidden=true;
+async function show(doc,ref,name){R.token++;hideBubble();endInk();closeMarks();flush();past=[];future=[];for(const c in dirty)for(const[id,d]of dirty[c])if(d?.ref==='_tmp'){dirty[c].delete(id);S[c].delete(id)}R.obs?.disconnect();if(R.doc&&R.doc!==doc)R.doc.destroy();$$('.page,.morep',box).forEach(p=>p.remove());if(R.doc&&R.doc!==doc&&($('#side h3')?.textContent==='Contents'||$('#marklist .thisnote')))closeSide();Object.assign(R,{doc,ref,name,note:doc.note||null,pages:[],cur:1});$('#rempty').hidden=true;if(R.note&&['sel','word','save'].includes(T.tool)||!R.note&&T.tool==='text'){T.tool=R.note?'pen':'hl';keepTool()}
   const p1=await doc.getPage(1),v=p1.getViewport({scale:1});
-  for(let i=1;i<=doc.numPages;i++){const e=h('div',{class:'page','data-p':i});R.pages.push({e,w:v.width,h:v.height});box.append(e)}
+  for(let i=1;i<=doc.numPages;i++){const e=h('div',{class:'page','data-p':i});R.pages.push({e,w:v.width,h:v.height});box.append(e)}if(R.note)box.append(h('div',{class:'morep'},h('button',{onclick(){addPageEnd()}},'Add a page')));
   layout();R.obs=new IntersectionObserver(es=>es.forEach(x=>{const p=R.pages[x.target.dataset.p-1];if(!p)return;p.near=x.isIntersecting;p.near?paintPage(+x.target.dataset.p):clearPage(p)}),{root:box,rootMargin:'900px 0px'});R.pages.forEach(p=>R.obs.observe(p.e));drawReaderBar()}
+function pushPage(){const e=h('div',{class:'page','data-p':R.pages.length+1}),p={e,w:NW,h:NH};R.pages.push(p);$('.morep',box).before(e);size(p);R.obs.observe(e);$('#rpage').textContent=R.cur+' / '+R.pages.length}
 const fit=()=>Math.max(.2,(box.clientWidth-(box.clientWidth<900||isMax()?0:28))/(R.pages[0]?.w||600));
 function layout(){const s=Math.min(fit(),isMax()?2.8:1.7)*R.zoom;R.scale=s;for(const p of R.pages)size(p)}
 function size(p){p.e.style.width=p.w*R.scale+'px';p.e.style.height=p.h*R.scale+'px';p.e.style.setProperty('--scale-factor',R.scale)}
@@ -64,28 +65,29 @@ async function paintPage(n){const p=R.pages[n-1],tok=R.token,sc=R.scale;if(!p||p
   try{const pg=await R.doc.getPage(n);if(tok!==R.token)return;const v1=pg.getViewport({scale:1});if(Math.abs(v1.width-p.w)>1||Math.abs(v1.height-p.h)>1){p.w=v1.width;p.h=v1.height;size(p)}
     const v=pg.getViewport({scale:sc}),dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16e6/(v.width*v.height))),cv=h('canvas');cv.width=v.width*dpr;cv.height=v.height*dpr;
     p.task=pg.render({canvasContext:cv.getContext('2d'),viewport:v,transform:[dpr,0,0,dpr,0,0]});await p.task.promise;if(tok!==R.token||!p.near)return;
-    if(!p.tl){const tl=h('div',{class:'textLayer'});p.hl=h('div',{class:'hls'});p.ink=document.createElementNS(SVG,'svg');p.ink.setAttribute('class','ink');p.e.replaceChildren(cv,p.hl,p.ink,tl);p.tl=tl;await pdfjsLib.renderTextLayer({textContentSource:await pg.getTextContent(),container:tl,viewport:v,textDivs:[]}).promise}else p.cv.replaceWith(cv);
+    if(!p.tl){const tl=h('div',{class:'textLayer'});p.hl=h('div',{class:'hls'});p.ink=document.createElementNS(SVG,'svg');p.ink.setAttribute('class','ink');p.e.replaceChildren(cv,p.hl,p.ink,tl);p.tl=tl;if(!R.note)await pdfjsLib.renderTextLayer({textContentSource:await pg.getTextContent(),container:tl,viewport:v,textDivs:[]}).promise}else p.cv.replaceWith(cv);
     p.cv=cv;p.done=sc;drawHL(n)}
   catch(e){if(e?.name!=='RenderingCancelledException')console.error(e)}finally{p.busy=false;if(tok===R.token&&p.near&&p.done!==R.scale)paintPage(n);else if(tok===R.token&&!p.near)clearPage(p)}}
 // zooms around a point, so what is under the fingers stays there. While pinching only sizes change
-function setZoom(z,cx,cy,live){if(!R.doc)return;hideBubble();const b=box.getBoundingClientRect();cx=cx??b.left+box.clientWidth/2;cy=cy??b.top+box.clientHeight/3;const p=(at(cx,cy)||{p:R.pages[R.cur-1]}).p,o=p.e.getBoundingClientRect(),fx=(cx-o.left)/o.width,fy=(cy-o.top)/o.height;
+function setZoom(z,cx,cy,live){if(!R.doc)return;if(ZL.on)z=R.zoom;hideBubble();const b=box.getBoundingClientRect();cx=cx??b.left+box.clientWidth/2;cy=cy??b.top+box.clientHeight/3;const p=(at(cx,cy)||{p:R.pages[R.cur-1]}).p,o=p.e.getBoundingClientRect(),fx=(cx-o.left)/o.width,fy=(cy-o.top)/o.height;
   R.zoom=Math.min(5,Math.max(.4,z));layout();const n=p.e.getBoundingClientRect();box.scrollLeft+=n.left+fx*n.width-cx;box.scrollTop+=n.top+fy*n.height-cy;if(!live)R.pages.forEach((x,i)=>x.near&&paintPage(i+1))}
 function toPage(n,y=0){const p=R.pages[Math.min(n,R.pages.length)-1];if(p)box.scrollTop=p.e.offsetTop-10+Math.max(0,y*p.e.offsetHeight-box.clientHeight/3)}
 // open papers sit in tabs, like in a notes app, and come back on every device
 function addTab(id){const t=S.settings.tabs||[];if(!t.includes(id)||S.settings.open!==id)setting({tabs:t.includes(id)?t:[...t,id].slice(-14),open:id});drawReaderBar()}
-function closeTab(id){if(id===R.ref)nudge();const t=(S.settings.tabs||[]).filter(x=>x!==id);setting({tabs:t,open:S.settings.open===id?t[t.length-1]||null:S.settings.open});if(R.ref===id){if(t.length)openRef(t[t.length-1]);else{show0();readerEmpty()}}drawReaderBar()}
-function show0(){R.token++;R.obs?.disconnect();R.doc?.destroy();$$('.page',box).forEach(p=>p.remove());Object.assign(R,{doc:null,ref:null,name:'',pages:[],cur:1});endInk();closeMarks();hideBubble()}
-function drawReaderBar(){const ok=id=>S.refs.has(id)&&S.reading.get(id)?.name,kept=[...S.reading.keys()].filter(ok).sort((a,b)=>byText(cite(S.refs.get(a)),cite(S.refs.get(b)))),tabs=(S.settings.tabs||[]).filter(ok),rest=kept.filter(id=>!tabs.includes(id)),s=$('#rref');s.hidden=!rest.length;
-  fill($('#tabs'),tabs.map(id=>h('span',{class:'tab'+(id===R.ref?' on':'')},h('button',{title:S.refs.get(id).title,'aria-pressed':String(id===R.ref),onclick(){openRef(id)}},cite(S.refs.get(id))),h('button',{class:'x','aria-label':'Close '+cite(S.refs.get(id)),onclick(){closeTab(id)}},'×'))),R.doc&&!R.ref&&h('span',{class:'tab on'},h('button',{},R.name)));
-  fill(s,h('option',{value:''},'Other papers'),rest.map(id=>h('option',{value:id},cite(S.refs.get(id))+': '+(S.refs.get(id).title||'').slice(0,60))));s.value='';
+function closeTab(id){const here=openKey()===id;if(here)nudge();const t=(S.settings.tabs||[]).filter(x=>x!==id);setting({tabs:t,open:S.settings.open===id?t[t.length-1]||null:S.settings.open});if(here){if(t.length)openRef(t[t.length-1]);else{show0();readerEmpty()}}drawReaderBar()}
+function show0(){R.token++;R.obs?.disconnect();R.doc?.destroy();$$('.page,.morep',box).forEach(p=>p.remove());Object.assign(R,{doc:null,ref:null,note:null,name:'',pages:[],cur:1});endInk();closeMarks();hideBubble()}
+const tabName=id=>id.startsWith('note-')?S.notes.get(id.slice(5)).title:cite(S.refs.get(id));
+function drawReaderBar(){const ok=id=>typeof id==='string'&&(id.startsWith('note-')?S.notes.has(id.slice(5)):S.refs.has(id)&&S.reading.get(id)?.name),tabs=(S.settings.tabs||[]).filter(ok),me=openKey();
+  fill($('#tabs'),tabs.map(id=>h('span',{class:'tab'+(id===me?' on':'')+(id.startsWith('note-')?' nt':'')},h('button',{title:id.startsWith('note-')?'Note':S.refs.get(id).title,'aria-pressed':String(id===me),onclick(){openRef(id)}},id.startsWith('note-')&&icon(ICO.note),h('span',{},tabName(id))),h('button',{class:'x','aria-label':'Close '+tabName(id),onclick(){closeTab(id)}},'×'))),R.doc&&!me&&h('span',{class:'tab on'},h('button',{},h('span',{},R.name))));
+  if(R.tabOf!==me){R.tabOf=me;$('.tab.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'})}for(const k of['marks','parts','findbtn'])$('#'+k).hidden=!!R.note;$('#listen').hidden=!canTalk||!!R.note;$('#notebtn').hidden=!R.note;
   $('#rpage').textContent=R.doc?R.cur+' / '+R.pages.length:'';drawTools();if(R.relOf!==R.ref){R.relOf=R.ref;relSoon()}else relCount();
   if(!R.doc&&!R.tried&&allReady()){R.tried=true;if(ok(S.settings.open))openRef(S.settings.open)}if(!R.doc&&!$('#rempty').firstChild)readerEmpty()}
 
 // ---- highlights: stored as fractions of the page, so any zoom or screen fits
-function drawHL(only){const ref=refNow(),mine=[...S.passages].filter(([id,x])=>R.ref&&x.ref===R.ref&&id!==D.id),saved=new Set(mine.flatMap(([,x])=>x.marks||[])),ps=mine.filter(([,x])=>x.hl),ms=[...S.marks].filter(([,m])=>m.ref===ref),ws=[...S.words.values()].flatMap(w=>(w.spots||[]).filter(x=>R.ref&&x.ref===R.ref));
+function drawHL(only){const ref=refNow(),mine=[...S.passages].filter(([id,x])=>R.ref&&x.ref===R.ref&&id!==D.id),saved=new Set(mine.flatMap(([,x])=>x.marks||[])),ps=mine.filter(([,x])=>x.hl),my=[...S.marks].filter(([,m])=>m.ref===ref),ms=my.filter(([,m])=>!m.ty),ty=my.filter(([,m])=>m.ty),ws=[...S.words.values()].flatMap(w=>(w.spots||[]).filter(x=>R.ref&&x.ref===R.ref));
   for(let i=0;i<R.pages.length;i++){const p=R.pages[i];if(!p.hl||(only&&only!==i+1))continue;const add=(hl,cls)=>(hl||[]).filter(x=>x.p===i+1).flatMap(x=>x.r).map(r=>[...r,cls]);
-    const now=[ps.map(([,x])=>add(x.hl,hasMarks(x)?'ps un':'ps')),ms.map(([id,m])=>add(m.hl,'c-'+(HLS[m.color]?m.color:'yellow')+(m.u?' ul':'')+(saved.has(id)?' sv':'')+(M.includes(id)?' sel':''))),ws.map(x=>add(x.hl,'wd')),!hasMarks(D)&&(curRef()===R.ref||!R.ref)&&add(D.hl,'new')].flat(3).filter(x=>x!==false),flat=[];for(let j=0;j<now.length;j+=5)flat.push(now.slice(j,j+5));
-    const sig=now.join();if(sig!==p.hsig){p.hsig=sig;fill(p.hl,flat.map(([x,y,w,t,cls])=>h('i',{class:cls,style:`left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${t*100}%`})))}drawInk(i+1)}countLoose()}
+    const now=[ps.map(([,x])=>add(x.hl,hasMarks(x)?'ps un':'ps')),ms.map(([id,m])=>add(m.hl,'c-'+(HLS[m.color]?m.color:'yellow')+(m.u?' ul':m.e==='r'?' rd':m.e==='s'?' sq':'')+(saved.has(id)?' sv':'')+(M.includes(id)?' sel':''))),ws.map(x=>add(x.hl,'wd')),!hasMarks(D)&&(curRef()===R.ref||!R.ref)&&add(D.hl,'new')].flat(3).filter(x=>x!==false),flat=[];for(let j=0;j<now.length;j+=5)flat.push(now.slice(j,j+5));
+    const words=ty.filter(([,m])=>m.hl[0]?.p===i+1),sig=now.join()+words.map(([id,m])=>id+m.color+m.hl[0].r[0]+m.text+M.includes(id)).join();if(sig!==p.hsig){p.hsig=sig;fill(p.hl,flat.map(([x,y,w,t,cls])=>h('i',{class:cls,style:`left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${t*100}%`})),words.map(([id,m])=>{const[x,y,w]=m.hl[0].r[0];return h('div',{class:'typed'+(M.includes(id)?' sel':''),'data-id':id,style:`left:${x*100}%;top:${y*100}%;width:${w*100}%;color:${INKS[m.color]||INKS.black}`},m.text)}))}drawInk(i+1)}countLoose()}
 function walk(range,fn){const root=range.commonAncestorContainer.nodeType===3?range.commonAncestorContainer.parentNode:range.commonAncestorContainer;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);let n=w.currentNode,pg=null;
   for(;n;n=w.nextNode()){if(n.nodeType===1){if(n.tagName==='BR'&&range.intersectsNode(n))fn(null);continue}const tl=n.parentElement.closest('.textLayer');if(!tl||!range.intersectsNode(n))continue;if(pg&&pg!==tl)fn(null);pg=tl;const a=n===range.startContainer?range.startOffset:0,b=n===range.endContainer?range.endOffset:n.length;if(b>a)fn(n,a,b,tl.parentElement)}}
 const tidy=t=>t.replace(/(\p{L})[-\u00ad]\s*\n\s*(\p{Ll})/gu,'$1$2').replace(/\s+/g,' ').trim();
@@ -99,12 +101,15 @@ function sentenceOf(range){const tl=(range.startContainer.nodeType===3?range.sta
 let scT,lastAct=0;
 const saveReading=()=>{if(R.ref&&S.reading.has(R.ref)&&S.ready.reading)put('reading/'+R.ref,S.reading.get(R.ref)).catch(()=>{})};
 box.addEventListener('scroll',()=>{lastAct=Date.now();if(!R.doc||!box.clientHeight)return;const mid=box.scrollTop+box.clientHeight*.4;let lo=0,hi=R.pages.length-1;while(lo<hi){const m=(lo+hi+1)>>1;R.pages[m].e.offsetTop<=mid?lo=m:hi=m-1}R.cur=lo+1;$('#rpage').textContent=R.cur+' / '+R.pages.length;if(R.cur===R.pages.length&&R.pages.length>1)nudge();
-  clearTimeout(scT);scT=setTimeout(()=>{const r=S.reading.get(R.ref);if(r&&r.last!==R.cur){S.reading.set(R.ref,{...r,last:R.cur});saveReading()}},2500)});
+  clearTimeout(scT);scT=setTimeout(()=>{const r=S.reading.get(R.ref);if(R.note)return void lastPage(R.note,R.cur);if(r&&r.last!==R.cur){S.reading.set(R.ref,{...r,last:R.cur});saveReading()}},2500)});
 for(const x of['pointerdown','keydown'])$('#v-reader').addEventListener(x,()=>lastAct=Date.now());
 let unsaved=0;setInterval(()=>{const r=S.reading.get(R.ref);if(!r||!vis('reader')||document.hidden||Date.now()-lastAct>12e4)return;const d=today(),days={...r.days,[d]:(+r.days?.[d]||0)+1};S.reading.set(R.ref,{...r,days});if(++unsaved>=3){unsaved=0;saveReading()}},6e4);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&unsaved){unsaved=0;saveReading()}});
 $('#pdf').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
-$('#rref').onchange=e=>e.target.value&&openRef(e.target.value);
+// the size can be locked: two fingers then move the page and never change its size, and it does not slide sideways
+const ZL=(()=>{try{const o=JSON.parse(localStorage.getItem('qb-zoom'))||{};if(o.on&&o.z>=.4&&o.z<=5)return{on:true,z:o.z,x:+o.x||0}}catch{}return{on:false}})();if(ZL.on)R.zoom=ZL.z;
+function drawZL(){const b=$('#zlock');face(b,ZL.on?'lock':'unlock',ZL.on?'Size is locked. Tap to unlock':'Lock the size');b.setAttribute('aria-pressed',String(ZL.on));box.classList.toggle('held',ZL.on);$('#zin').disabled=$('#zout').disabled=ZL.on}
+$('#zlock').onclick=()=>{ZL.on=!ZL.on;try{localStorage.setItem('qb-zoom',JSON.stringify(ZL.on?{on:true,z:R.zoom}:{}))}catch{}drawZL();toast(ZL.on?'The size is locked. Just scroll.':'The size is free again.')};
 $('#zin').onclick=()=>setZoom(R.zoom*1.2);$('#zout').onclick=()=>setZoom(R.zoom/1.2);
 function mode(m){for(const x of['paper','sepia','night'])box.classList.toggle(x,x===m);$('#rmode').value=m}
 $('#rmode').onchange=e=>{mode(e.target.value);try{localStorage.setItem('qb-mode',e.target.value)}catch{}};

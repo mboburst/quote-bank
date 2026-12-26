@@ -18,7 +18,7 @@ const KIND = { article: 'Drafts' };
 
 export default function (root) {
   const docs = all('docs').sort((a, b) => b.u - a.u), fixes = all('corrections');
-  add(root, [h('div.page', h('h2', 'Writing'), h('div.row', btn('Import a Word file', async () => importDocs(await pickFile('.docx,.txt,.md')), { ico: 'upload' }), btn('New draft', async () => { const d = await put('docs', { title: 'Untitled draft', html: '', kind: 'article', created: Date.now() }); nav('doc', d.id); }, { ico: 'plus', cls: 'primary' })))]);
+  add(root, [h('div.page', h('h2', 'Writing'), h('div.row', btn('Import a Word file', async () => importDocs(await pickFile('.docx,.txt,.md')), { ico: 'upload' }), window.quickNote && btn('Quick note', () => window.quickNote(), { ico: 'note' }), btn('New draft', async () => { const d = await put('docs', { title: 'Untitled draft', html: '', kind: 'article', created: Date.now() }); nav('doc', d.id); }, { ico: 'plus', cls: 'primary' })))]);
   const main = dropzone(h('div.col-main'), importDocs), side = h('aside.col-side');
   if (!docs.length) add(main, h('div.empty', h('h2', 'No drafts yet'), h('p', 'Start with a short paragraph, or import a Word file. Zotero citations in the file are recognised.')));
   for (const [k, l] of Object.entries(KIND)) { const g = docs.filter(d => (d.kind || 'article') === k); if (g.length) add(main, h('section.sec', g.map(d => h('button.dayrow', { type: 'button', onclick: () => nav('doc', d.id) }, h('span.grow', d.title), h('span.small', plural(wordCount(d.html), 'word')), h('span.small.when', fmt(iso(new Date(d.u)))))))); }
@@ -348,7 +348,7 @@ export function docPage(root, id) {
   const micFace = b => b.mic ||= { set textContent(t) { if (t !== 'Stop') mic = null; press(b, t === 'Stop', t === 'Stop' ? 'stop' : 'mic', t === 'Stop' ? 'Stop listening' : 'Speak and the page writes'); }, setAttribute() {} };
 
   const page = h('div.paper', doc.prompt && h('div.prompt', h('p.eyebrow', doc.kind === 'practice' ? "Today's paragraph" : 'Task'), h('p', doc.prompt)), title, ed, bib);
-  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn });
+  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn, note: window.quickNote && (() => window.quickNote()) });
   const more = h('button.btn.small.dots', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'true', onclick: () => menu(more, moreMenu) }, icon('more'));
   add(root, [h('div.crumbs', h('button.link.back', { type: 'button', onclick: () => nav('list') }, icon('back'), 'All drafts'), h('span.grow'), count, saved, btn('Help', () => root.classList.toggle('showp'), { cls: 'small ptoggle' }), btn('PDF', pdf, { ico: 'pdf', cls: 'small', title: 'Save as PDF' }), btn('Word', word, { ico: 'download', cls: 'small', title: 'Download as Word with Zotero citations' }), btn('LaTeX', latex, { ico: 'tex', cls: 'small wide1', title: 'Show or download as LaTeX, for example for Overleaf' }), more),
     h('div.writecols', h('div.edit', bar.el, bar.find, bar.tbar, page), panel)]);

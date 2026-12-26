@@ -28,37 +28,42 @@ async function cutOut(x0,y0,x1,y1){const q=at((x0+x1)/2,(y0+y1)/2);if(!q)return 
 $('#snip').onclick=startSnip;
 
 // ---- read aloud with the voice of the device
-const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);let saying=0,reading=false;
+const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),canTalk=canSay||!!HOST;let saying=0,reading=false;const devHush=()=>{if(canSay)speechSynthesis.cancel()},hushNow=()=>{devHush();ownHush()};
 // the voice, speed and tone are kept on this device, because every device has its own voices
 const VO=(()=>{const d={v:'',rate:1,pitch:1};try{const o=JSON.parse(localStorage.getItem('qb-voice'))||{};if(typeof o.v==='string')d.v=o.v;for(const k of['rate','pitch'])if(o[k]>=.5&&o[k]<=2)d[k]=+o[k]}catch{}return d})();
 let redo1=false;
 const voKey=v=>v.voiceURI+'|'+v.lang,voices=()=>canSay?[...new Map(speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang)).map(v=>[voKey(v),v])).values()]:[];
-const setVo=(o,again=true)=>{Object.assign(VO,o);try{localStorage.setItem('qb-voice',JSON.stringify(VO))}catch{}drawRate();if(again&&reading){redo1=true;speechSynthesis.cancel()}};
+const setVo=(o,again=true)=>{Object.assign(VO,o);try{localStorage.setItem('qb-voice',JSON.stringify(VO))}catch{}drawRate();if(!again||!reading)return;if('rate'in o&&ownRate())return;redo1=true;hushNow()};
 const voice=us=>{const v=voices(),mine=v.find(x=>voKey(x)===VO.v);return mine||us&&v.find(x=>/en[-_]US/i.test(x.lang))||v.find(x=>/en[-_]GB/i.test(x.lang)&&x.localService)||v.find(x=>x.localService)||v[0]||null};
-const say=(t,rate=VO.rate,us)=>new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=voice(us);u.lang=(v?.lang||'en-GB').replace('_','-');if(v)u.voice=v;u.rate=rate;u.pitch=VO.pitch;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
+const say=(t,rate=VO.rate,us)=>ownSid()!=null?sayOwn(t,rate,us):devSay(t,rate,us);
+const devSay=(t,rate=VO.rate,us)=>!canSay?Promise.resolve(false):new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=voice(us);u.lang=(v?.lang||'en-GB').replace('_','-');if(v)u.voice=v;u.rate=rate;u.pitch=VO.pitch;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
 const SPEEDS=[.7,.85,1,1.2,1.5,1.8,2],speedName=r=>(+r.toFixed(2))+'×';
 function drawRate(){const b=$('#rate');b.hidden=!reading;b.textContent=speedName(VO.rate);b.setAttribute('aria-label','Reading speed '+speedName(VO.rate)+'. Tap for the next one')}
 const voLabel=v=>{let r='';try{r=new Intl.DisplayNames('en',{type:'region'}).of((v.lang.split(/[-_]/)[1]||'').toUpperCase())}catch{}const n=v.name.replace(/^Microsoft /,'').replace(/ Online \(Natural\)/,'').replace(/ - English.*$/,'').trim();return[r||v.lang,n+(v.localService?'':', needs internet')]};
-function drawVoice(){const box=$('#voicebox');if(!canSay)return fill(box);if(box.contains(document.activeElement)&&box.querySelector('select')?.options.length>1)return;
+function drawVoice(){const box=$('#voicebox');if(!canTalk)return fill(box);if(box.contains(document.activeElement)&&box.querySelector('select')?.options.length>1)return;
   const l=voices(),by=new Map;for(const v of l){const[r,n]=voLabel(v);if(!by.has(r))by.set(r,[]);const g=by.get(r),same=g.filter(x=>x[2]===n).length;g.push([voKey(v),n+(same?' '+(same+1):''),n])}
-  const try1=()=>{stopSaying();speechSynthesis.cancel();say('Trade costs remain high in landlocked countries. This is how your papers will sound.').then(r=>{if(r===false)toast('This voice does not work on this device. Choose another one.')})};
+  const try1=()=>{stopSaying();say('Trade costs remain high in landlocked countries. This is how your papers will sound.').then(r=>{if(r===false)toast('This voice does not work on this device. Choose another one.')})};
   const range=(id,label,k,min,max,show)=>{const o=h('output',{},show(VO[k]));return h('label',{class:'field vo'},h('span',{},label,' ',o),h('input',{id,type:'range',min,max,step:.05,value:VO[k],oninput(e){o.textContent=show(+e.target.value)},onchange(e){setVo({[k]:+e.target.value});if(!reading)try1()}}))};
-  fill(box,h('h2',{},'Reading aloud'),h('p',{class:'hint'},'For the Listen buttons. Kept on this device, because each device has its own voices.'),
-    l.length?h('label',{class:'field'},'Voice',h('select',{id:'vo-v',onchange(e){setVo({v:e.target.value});if(!reading)try1()}},h('option',{value:''},'Automatic'),[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([r,g])=>h('optgroup',{label:r},g.map(([k,n])=>h('option',{value:k,selected:k===VO.v},n)))))):h('p',{},'This device shows no English voice to the page. Add one in the text-to-speech settings of the device, then open this page again.'),
+  const opt=([k,n])=>h('option',{value:k,selected:k===VO.v},n),own=ownList();
+  fill(box,h('h2',{},'Reading aloud'),h('p',{class:'hint'},'For the Listen buttons. Kept on this device.'),
+    l.length||own.length?h('label',{class:'field'},'Voice',h('select',{id:'vo-v',onchange(e){setVo({v:e.target.value});if(!reading)try1()}},h('option',{value:''},'Automatic'),own.map(([g,o])=>h('optgroup',{label:g},o.map(opt))),[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([r,g])=>h('optgroup',{label:own.length?'This device: '+r:r},g.map(opt))))):h('p',{},'This device shows no English voice to the page. Add one in the text-to-speech settings of the device, then open this page again.'),
+    own.length>0&&h('p',{class:'hint'},'The voices with an accent are made on this device. They need one download of about 90 MB, then they work without internet. With them the speed always changes. Some voices of a device ignore it.'),
     range('vo-r','Speed','rate',.5,2,speedName),range('vo-p','Tone','pitch',.5,1.5,p=>p<.9?'lower':p>1.1?'higher':'normal'),
     h('div',{class:'bar left'},h('button',{class:'main',onclick:try1},'Try it'),h('button',{class:'quiet',onclick(){setVo({v:'',rate:1,pitch:1});document.activeElement?.blur();drawVoice()}},'Back to normal')),
-    l.some(v=>!v.localService)&&h('p',{class:'hint'},'A voice that needs internet sends the text to the company that makes it.'))}
+    l.some(v=>!v.localService)&&h('p',{class:'hint'},'A voice that needs internet sends the text to the company that makes it.'),hearBox())}
 if(canSay)speechSynthesis.addEventListener?.('voiceschanged',()=>{if(!$('#v-backup').hidden)drawVoice()});
-$('#rate').onclick=()=>{const n=SPEEDS.find(x=>x>VO.rate+.01)||SPEEDS[0];setVo({rate:n});if(vis('backup'))drawVoice()};
+$('#rate').onclick=()=>{const n=SPEEDS.find(x=>x>VO.rate+.01)||SPEEDS[0];setVo({rate:n});if(vis('backup'))drawVoice();if(HOST&&ownSid()==null&&slowTold++<2)toast('Does the speed stay the same? Then this voice ignores it. The new voices do not.','Choose a voice',()=>{stopSaying();go('backup')})};let slowTold=0;
 
 // how a word sounds: American English, from the CMU dictionary
 let PR=null;
 async function soundOf(word){if(!PR){PR=lib('dict/pron.js').then(()=>{const m=new Map;for(const l of window.PRON.split('\n')){const i=l.indexOf(' ');m.set(l.slice(0,i),l.slice(i+1))}window.PRON=null;return m}).catch(()=>{PR=null;return new Map})}const m=await PR,l=word.toLowerCase().replace(/[’]/g,"'").split(/[\s-]+/).filter(Boolean),o=l.map(w=>m.get(w));return l.length&&l.length<6&&o.every(Boolean)?'/'+o.join(' ')+'/':''}
-function sayBits(word){if(!word)return null;const s=h('span',{class:'ipa'});soundOf(word).then(t=>s.textContent=t);return h('span',{class:'snd'},s,canSay&&h('button',{type:'button',class:'quiet say','aria-label':'Listen to '+word,onclick(e){e.stopPropagation();sayWord(word)}},'Listen'))}
-function sayWord(w){if(!canSay)return;stopSaying();speechSynthesis.cancel();say(w,Math.min(1,VO.rate)*.9,true).then(r=>{if(r===false)toast('This device has no English voice.')})}
-function stopSaying(){saying++;reading=false;noNow();if(canSay)speechSynthesis.cancel();const b=$('#listen');face(b,'listen','Listen');b.setAttribute('aria-pressed','false');drawRate()}
+function sayBits(word){if(!word)return null;const s=h('span',{class:'ipa'});soundOf(word).then(t=>s.textContent=t);return h('span',{class:'snd'},s,canTalk&&h('button',{type:'button',class:'quiet say','aria-label':'Listen to '+word,onclick(e){e.stopPropagation();sayWord(word)}},'Listen'))}
+function sayWord(w){if(!canTalk)return;stopSaying();say(w,Math.min(1,VO.rate)*.9,true).then(r=>{if(r===false)toast('This device has no English voice. '+(HOST?'Choose one of the new voices in Settings.':''))})}
+function stopSaying(){saying++;reading=false;noNow();hushNow();const b=$('#listen');face(b,'listen','Listen');b.setAttribute('aria-pressed','false');drawRate()}
 // short pieces, because browsers stop after about 15 seconds of one text
-const pieces=t=>(t.match(/[^.!?;]+[.!?;]*\s*/g)||[t]).flatMap(s=>s.length<220?[s]:s.match(/.{1,200}(?:\s|$)/g)||[s]).filter(s=>/\p{L}/u.test(s));
+// a full stop ends a piece only before a space, and not after "et al.", "e.g." or an initial
+const pieces=t=>{const out=[];let a=0;for(const m of t.matchAll(/[.!?;]+["”’')\]]*(?=\s|$)\s*/g)){const z=m.index+m[0].length;if(m[0][0]==='.'&&z<t.length&&/(?:\b(?:al|e\.g|i\.e|vs|cf|pp?|vol|no|fig|figs|eq|dr|prof|mr|mrs|st|approx|resp)|(?:^|[\s.(])\p{Lu})$/iu.test(t.slice(a,m.index))&&!/^\p{Lu}[\p{Ll}]+ (?:is|are|was|we|the|in|of)\b/u.test(t.slice(z))&&!(/\bal$/.test(t.slice(a,m.index))&&/^\p{Lu}/u.test(t.slice(z))))continue;out.push(t.slice(a,z));a=z}if(a<t.length)out.push(t.slice(a));
+  return out.flatMap(s=>s.length<220?[s]:s.match(/.{1,200}(?:\s|$)/g)||[s]).filter(s=>/\p{L}/u.test(s))};
 // where a word on the page stands in the text: page, line and letter
 const onWord=(r,x,y)=>!!r.toString().trim()&&[...r.getClientRects()].some(b=>x>b.left-6&&x<b.right+6&&y>b.top-5&&y<b.bottom+5);
 async function spotAt(cx,cy){const q=at(cx,cy),c=q&&caret(cx,cy);if(!c)return null;const r=snap(c,c),w=r.toString().trim();if(!onWord(r,cx,cy))return null;
@@ -71,7 +76,7 @@ function markNow(ls){const seen=$('.now'),b=box.getBoundingClientRect(),s=seen?.
   for(const x of ls){const p=R.pages[x.p-1];p?.e.append(h('i',{class:'now',style:`left:${(x.x-3)/p.w*100}%;top:${x.y*100-.1}%;width:${(x.w+6)/p.w*100}%;height:${x.z*1.3/p.h*100}%`}))}
   const p=R.pages[ls[0].p-1]?.e;if(p&&was){const y=p.offsetTop+ls[0].y*p.offsetHeight-box.scrollTop;if(y<0||y>box.clientHeight-60)toPage(ls[0].p,ls[0].y)}}
 async function readFrom(spot,only){stopSaying();const n=++saying,doc=R.doc,b=$('#listen');reading=true;face(b,'stop','Stop reading');b.setAttribute('aria-pressed','true');drawRate();const on=()=>saying===n&&R.doc===doc;
-  const read=async(t,m=[])=>{let pos=0;for(const s of pieces(t)){if(!on())return false;const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;if(m.length)markNow(m.filter(([o],i)=>o<z&&(m[i+1]?.[0]??1e9)>a).map(q=>q[1]));let r;do{redo1=false;r=await say(s)}while(r===null&&redo1&&on());if(r===false){toast('This device has no English voice.');return false}if(r===null)return false}return on()};
+  const read=async(t,m=[])=>{let pos=0;const all=pieces(t);for(const[k,s]of all.entries()){if(!on())return false;ownAhead(all,k);const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;if(m.length)markNow(m.filter(([o],i)=>o<z&&(m[i+1]?.[0]??1e9)>a).map(q=>q[1]));let r;do{redo1=false;r=await say(s)}while(r===null&&redo1&&on());if(r===false){toast('This device has no English voice. '+(HOST?'Choose one of the new voices in Settings.':''));return false}if(r===null)return false}return on()};
   if(only)await read(only);else{const c0=spot?spot.p:R.cur,e=R.pages[c0-1].e,from=Math.max(0,(box.scrollTop-e.offsetTop)/e.offsetHeight);let tail='';
     for(let p=c0;p<=doc.numPages&&on();p++){let l=(await pageLines(p,doc).catch(()=>[])).map((x,i)=>({...x,i}));if(!on())break;const first=x=>spot&&p===c0&&x.i===spot.i;
       if(spot&&p===c0){l=l.filter(x=>x.i>=spot.i);if(l[0])l[0].t=l[0].t.slice(spot.k)}else l=l.filter(x=>p!==c0||x.y>=from-.01);
@@ -80,29 +85,15 @@ async function readFrom(spot,only){stopSaying();const n=++saying,doc=R.doc,b=$('
       const cut=end<0&&p<doc.numPages?Math.max(t.lastIndexOf('. '),t.lastIndexOf('? '))+1:t.length;tail=t.slice(cut||t.length).trim();if(t&&!await read(t.slice(0,cut||t.length),m))break;if(end>=0)break}}
   if(saying===n)stopSaying()}
 // a draft: at(from, to) says which letters are being read
-async function readText(t,at){stopSaying();const n=++saying;let pos=0;for(const s of t.split('\n').flatMap(l=>l.trim()?pieces(l):[])){if(saying!==n)return;const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;at?.(a,z);const r=await say(s);if(r===false)return void toast('This device has no English voice.');if(r===null)return}}
-function canRead(){return canSay}
+async function readText(t,at){stopSaying();const n=++saying;let pos=0;const all=t.split('\n').flatMap(l=>l.trim()?pieces(l):[]);for(const[k,s]of all.entries()){if(saying!==n)return;ownAhead(all,k);const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;at?.(a,z);const r=await say(s);if(r===false)return void toast('This device has no English voice. '+(HOST?'Choose one of the new voices in Settings.':''));if(r===null)return}}
+function canRead(){return canTalk}
 let toldTap=false;
 async function readAloud(){if(reading)return stopSaying();if(!R.doc)return toast('Open a paper first.');const t=picked?tidy(picked.range.toString()):'';if(t.split(' ').length>3)return readFrom(null,t);
   let spot=null;if(t){const r=picked.range.getClientRects()[0];spot=r&&await spotAt(r.left+2,r.top+r.height/2);getSelection().empty();hideSel()}if(!toldTap){toldTap=true;toast('Tap any word to listen from there.')}readFrom(spot)}
 // while it reads, a tap on a word goes on from that word
 function tapRead(x,y){if(!reading)return false;const c=caret(x,y);if(!c||!onWord(snap(c,c),x,y))return false;spotAt(x,y).then(s=>{if(s&&reading)readFrom(s)});return true}
-$('#listen').hidden=!canSay;$('#listen').onpointerdown=e=>e.preventDefault();$('#listen').onclick=readAloud;if(canSay)addEventListener('pagehide',()=>speechSynthesis.cancel());
+$('#listen').hidden=!canTalk;$('#listen').onpointerdown=e=>e.preventDefault();$('#listen').onclick=readAloud;addEventListener('pagehide',devHush);
 
 // ---- go to a page
 $('#rpage').onclick=async()=>{if(!R.doc)return;const v=await dialog({title:'Go to page',fields:[{id:'p',label:'1 to '+R.pages.length,value:'',inputmode:'numeric'}],ok:'Go'}),n=parseInt(v?.p,10);if(n>=1)toPage(Math.min(n,R.pages.length))};
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='f'&&vis('reader')&&R.doc&&!document.querySelector('dialog[open]')&&!$('#lock')){e.preventDefault();openFind()}else if(e.key==='Escape'&&snip)endSnip()});
-
-// ---- speak a comment: the browser's own speech recognition writes it down
-const Hear=window.SpeechRecognition||window.webkitSpeechRecognition;let hearing=null;
-const spoken=(t,first)=>t.replace(/\s*\bfull stop\b/gi,'.').replace(/\s*\bquestion mark\b/gi,'?').replace(/\s*,?\s*\bcomma\b/gi,',').replace(/\s+/g,' ').replace(first?/(^|[.?!]\s+)(\p{Ll})/gu:/([.?!]\s+)(\p{Ll})/gu,(m,a,b)=>a+b.toUpperCase()).trim();
-function stopHearing(drop){const s=hearing;hearing=null;if(!s)return;s.dead=!!drop;s.b.textContent='Speak';s.b.setAttribute('aria-pressed','false');try{s.r.stop()}catch{}}
-function dictate(field,b){if(hearing){const same=hearing.field===field;stopHearing();if(same)return}
-  if(!Hear)return void(field.focus(),toast('This browser cannot turn speech into text. Use the microphone key of your keyboard.'));
-  stopSaying();const phone=/Android/i.test(navigator.userAgent),r=new Hear(),s=hearing={r,b,field,base:field.value.trim()};r.lang='en-US';r.continuous=!phone;r.interimResults=true;b.textContent='Stop';b.setAttribute('aria-pressed','true');
-  const write=t=>{field.value=s.base+(s.base&&t?' ':'')+t;field.dispatchEvent(new Event('input',{bubbles:true}));field.scrollTop=field.scrollHeight;if('selectionStart'in field)field.scrollLeft=field.scrollWidth};
-  r.onresult=e=>{if(s.dead||!field.isConnected)return;let t='';for(const x of e.results)t+=(t&&!/^\s/.test(x[0].transcript)?' ':'')+x[0].transcript;write(spoken(t,!s.base||/[.?!]$/.test(s.base)))};
-  r.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;if(hearing===s)stopHearing();toast(e.error==='not-allowed'?(HOST?'Allow the microphone for this page in Chrome, then press Speak again.':'The microphone is blocked inside Claude. It works on the website version, or use the microphone key of your keyboard.'):e.error==='audio-capture'?'No microphone was found.':'Speech to text did not work on this device. Use the microphone key of your keyboard.')};
-  // the browser stops after a pause; go on until the person presses Stop
-  r.onend=()=>{if(s.dead)return;s.base=field.value.trim();if(hearing!==s)return;if(document.hidden||!field.isConnected||(s.again=(s.again||0)+1)>40)return stopHearing();setTimeout(()=>{if(hearing===s)try{r.start()}catch{stopHearing()}},150)};
-  try{r.start()}catch{stopHearing();toast('Speech to text did not start. Try again.')}}

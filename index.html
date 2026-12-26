@@ -39,12 +39,12 @@
   </section>
 
   <section id="v-reader" class="view" hidden>
-    <div id="rtabs"><div id="tabs"></div><select id="rref" aria-label="Other papers in your library"></select><label class="btn quiet">Open PDF<input id="pdf" type="file" accept="application/pdf,.pdf" hidden></label></div>
+    <div id="rtabs"><button id="shelf" class="quiet"></button><div id="tabs"></div><button id="newbtn" class="quiet" aria-haspopup="true"></button><span class="push"></span><button id="recbtn" class="quiet" aria-pressed="false"></button><button id="potime" class="quiet" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false"></button><input id="pdf" type="file" accept="application/pdf,.pdf" hidden></div>
     <div id="rbar">
       <div id="tools" role="toolbar" aria-label="Pen tools"></div>
-      <div id="ropts"><button id="rpage" class="quiet" title="Go to a page"></button><button id="zout" class="quiet"></button><button id="zin" class="quiet"></button>
+      <div id="ropts"><button id="rpage" class="quiet" title="Go to a page"></button><button id="zout" class="quiet"></button><button id="zin" class="quiet"></button><button id="zlock" class="quiet" aria-pressed="false"></button>
       <span id="modebtn"><select id="rmode" aria-label="Page colour"><option value="sepia">Cream</option><option value="paper">White</option><option value="night">Night</option></select></span>
-      <button id="marks" class="quiet"></button><button id="parts" class="quiet"></button><button id="findbtn" class="quiet"></button><button id="snip" class="quiet" aria-pressed="false"></button><button id="listen" class="quiet" aria-pressed="false"></button><button id="rate" class="quiet" title="Reading speed" hidden></button><button id="relbtn" class="quiet" hidden></button><button id="finger" class="quiet" aria-pressed="false"></button><button id="full" class="quiet" aria-pressed="false"></button><button id="maxi" class="quiet" ></button></div>
+      <button id="notebtn" class="quiet" hidden></button><button id="marks" class="quiet"></button><button id="parts" class="quiet"></button><button id="findbtn" class="quiet"></button><button id="snip" class="quiet" aria-pressed="false"></button><button id="listen" class="quiet" aria-pressed="false"></button><button id="rate" class="quiet" title="Reading speed" hidden></button><button id="relbtn" class="quiet" hidden></button><button id="finger" class="quiet" aria-pressed="false"></button><button id="full" class="quiet" aria-pressed="false"></button><button id="maxi" class="quiet" ></button></div>
     </div>
     <div id="rwrap">
       <div id="pages" tabindex="0" aria-label="PDF pages"><div id="rempty"></div></div>
@@ -81,6 +81,7 @@
     <form id="wform" class="tools"><label class="grow">Look up a word or term<input id="wq" autocomplete="off" placeholder="landlocked, spillover, Armington elasticity"></label><button class="main">Look up</button></form>
     <div id="wcard"></div>
     <div id="game"></div>
+    <label class="field" id="wsrcbox" hidden>Show words from<select id="wsrc"></select></label>
     <div id="wlist"></div>
     <p class="hint">Dictionary: Princeton WordNet, <a href="https://uzwordnet.ldkr.org/" target="_blank" rel="noopener">UzWordnet</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, shortened), sounds from the CMU Pronouncing Dictionary (American English), and a glossary of trade terms made for this page. Some Uzbek words were matched by computer, so check them. Your own meaning always comes first.</p>
   </section>
@@ -97,6 +98,7 @@
   <section id="v-backup" class="view pad" hidden>
     <h2>Settings</h2>
     <div id="voicebox"></div>
+    <div id="ringbox"></div>
     <h2>Backup</h2>
     <p id="where"></p>
     <div class="bar left"><button id="bk" class="main">Save a backup file</button><label class="btn">Restore from a file<input id="rs" type="file" accept=".json" hidden></label></div>
@@ -132,7 +134,12 @@
 <script src="own.js"></script>
 <script src="extras.js"></script>
 <script src="cites.js"></script>
+<script src="talk.js"></script>
 <script src="tools.js"></script>
+<script src="hear.js"></script>
+<script src="notes.js"></script>
+<script src="timer.js"></script>
+<script src="rec.js"></script>
 <script src="hand.js"></script>
 <script src="lock.js"></script>
 <script src="bar.js"></script>

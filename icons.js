@@ -15,11 +15,14 @@ const ICO={
   finger:'M9 14V5.300a1.600 1.600 0 013.200 0V11|M12.200 11V9.800a1.600 1.600 0 013.200 0V12|M15.400 12v-.8a1.600 1.600 0 013.200 0V15a6 6 0 01-6 6H12a5.500 5.500 0 01-4.500-2.300l-2.700-3.800a1.500 1.500 0 012.300-1.900L9 15',
   menuoff:'M4 4.500h16v15H4z|M4 9h16|M9.500 15.500L12 13l2.500 2.500',
   menuon:'M4 4.500h16v15H4z|M4 9h16|M9.500 13l2.500 2.500 2.500-2.500',
+  lock:'M6 11h12v9H6z|M8.500 11V8a3.500 3.500 0 017 0v3|M12 14.500v2',unlock:'M6 11h12v9H6z|M8.500 11V7.500a3.500 3.500 0 016.700-1.400|M12 14.500v2',
+  shelf:'M4.500 5v14|M8.500 5v14|M12.500 5.500l4.500 13|M3 19.500h18',plus:'M12 5v14|M5 12h14',note:'M6 3.500h12v17H6z|M9 8h6|M9 12h6|M9 16h3.500',pdf:'M7 3.500h7l4 4v13H7z|M13.500 3.500V8H18|M9.500 16.500l2.500-2.500 2.500 2.500|M12 14v4.500',folder:'M3.500 6.500h6l2 2.500h9v10h-17z',
+  timer:'M12 6a7.500 7.500 0 100 15 7.500 7.500 0 000-15z|M12 9.500v4l2.500 2|M9.500 3h5',mic:'M12 3.500a2.700 2.700 0 012.700 2.700v5a2.700 2.700 0 01-5.400 0v-5A2.700 2.700 0 0112 3.500z|M6.500 11a5.500 5.500 0 0011 0|M12 16.500v4|M9 20.500h6',
   undo:'M9 6L4 11l5 5|M4 11h10a5 5 0 010 10h-2',word:'M9 6h11v12H9l-5.500-6z|M12.500 10l4 4|M16.500 10l-4 4',para:'M20 5v7a2 2 0 01-2 2H5|M9 10l-4 4 4 4',
   max:'M9.500 4H4v5.500|M14.500 4H20v5.500|M20 14.500V20h-5.500|M4 14.500V20h5.500',
   min:'M4 9.500h5.500V4|M20 9.500h-5.500V4|M14.500 20v-5.500H20|M9.500 20v-5.500H4'};
-function face(b,i,name,n){const k=i+'|'+name+'|'+(n||'');if(b.dataset.face===k)return;b.dataset.face=k;b.classList.add('ib');b.title=name;b.setAttribute('aria-label',name);b.querySelector('svg')?.replaceWith();b.querySelector('.bdg')?.replaceWith();b.prepend(icon(ICO[i]));if(n)b.append(h('i',{class:'bdg','aria-hidden':'true'},n>99?'99+':n))}
-for(const[id,i,name]of[['barbtn','jump','Jump to anything (Ctrl K)'],['splitbtn','split','Split screen'],['cream','cream','Cream page'],['zout','less','Zoom out'],['zin','more','Zoom in'],['modebtn','colour','Page colour'],['marks','marks','Highlights'],['parts','parts','Contents'],['findbtn','find','Find in this paper'],['snip','snip','Picture of a table or figure'],['listen','listen','Listen'],['relbtn','related','Related papers'],['finger','finger','Draw with a finger'],['full','menuoff','Hide the menu'],['maxi','max','Maximize'],['unmax','min','Back to normal size']])face($('#'+id),i,name);
+function face(b,i,name,n){const k=i+'|'+name+'|'+(n||'');if(b.dataset.face===k)return;b.dataset.face=k;b.classList.add('ib');b.title=name;b.setAttribute('aria-label',name);b.querySelector(':scope>svg')?.replaceWith();b.querySelector('.bdg')?.replaceWith();b.prepend(icon(ICO[i]));if(n)b.append(h('i',{class:'bdg','aria-hidden':'true'},n>99?'99+':n))}
+for(const[id,i,name]of[['barbtn','jump','Jump to anything (Ctrl K)'],['splitbtn','split','Split screen'],['cream','cream','Cream page'],['zout','less','Zoom out'],['zin','more','Zoom in'],['zlock','unlock','Lock the size'],['shelf','shelf','Papers and notes'],['newbtn','plus','Open or add'],['notebtn','note','This note: pages, paper, folder'],['potime','timer','Timer for reading and breaks'],['recbtn','mic','Voice recorder'],['modebtn','colour','Page colour'],['marks','marks','Highlights'],['parts','parts','Contents'],['findbtn','find','Find in this paper'],['snip','snip','Picture of a table or figure'],['listen','listen','Listen'],['relbtn','related','Related papers'],['finger','finger','Draw with a finger'],['full','menuoff','Hide the menu'],['maxi','max','Maximize'],['unmax','min','Back to normal size']])face($('#'+id),i,name);
 // a finger or pen held on an icon shows its name, and then the icon does nothing
 {const SEL='.ib,.tl,#tools .ico,#tools .sw,#tools .opt';let t=0,tip=null,from=null,ate=false;
   const off=()=>{clearTimeout(t);tip?.replaceWith();tip=null};
@@ -29,3 +32,4 @@ for(const[id,i,name]of[['barbtn','jump','Jump to anything (Ctrl K)'],['splitbtn'
   for(const n of['pointerup','pointercancel'])addEventListener(n,()=>{clearTimeout(t);from=null;if(tip)t=setTimeout(off,900)},true);
   addEventListener('click',e=>{if(!ate)return;ate=false;if(e.target.closest?.(SEL)){e.preventDefault();e.stopPropagation()}},true);
   addEventListener('contextmenu',e=>{if(e.target.closest?.(SEL))e.preventDefault()})}
+drawZL();
