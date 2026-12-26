@@ -8,7 +8,7 @@ No build step and no server. Open the site, or serve this folder with any static
 
 - **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
 - **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
-- **Handwriting to text.** In a draft, press Handwrite and write with a pen. On the website a small model (TrOCR small, Microsoft, MIT licence, about 95 MB, loaded once from Hugging Face and jsDelivr) reads it on your device. Inside Claude, Claude reads it.
+- **Handwriting to text.** In a draft, press Handwrite and write anywhere on the page with a pen. The words go in at the cursor; a tap moves it, and a finger scrolls. On the website a small model (TrOCR small, Microsoft, MIT licence, about 95 MB, loaded once from Hugging Face and jsDelivr) reads it on your device. Inside Claude, Claude reads it.
 - **Hold to select.** With the pen on, hold it still on a word to select it, and move on to select more.
 - **Icons.** Drawn for this tool (icons.js). Point at one, or hold a finger or the pen on it, to see its name.
 - **Pronunciation.** American English in IPA from the CMU Pronouncing Dictionary, and a Listen button that uses the voice of your device.
