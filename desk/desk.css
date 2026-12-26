@@ -173,3 +173,7 @@ dialog.desk{overflow:auto;height:fit-content}dialog.desk .row{justify-content:fl
 .desk.slim.showp .writecols{grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);}
 @media (max-width: 600px){.desk.slim.showp .edit .tools{display: none;}}
 @media (pointer: coarse){.desk .jrow a.small, .desk .link.small, .desk .found{min-height: 44px; display: inline-flex; align-items: center;} .desk .panel .chip, .desk .panel .btn.small{min-height: 44px;} .desk .move{grid-template-columns: 32px minmax(0, 1fr);} .desk .move input{width: 24px; height: 24px;}}
+.desk.slim:not(.showp) .writecols{grid-template-rows: minmax(0, 1fr);}
+@media (max-height: 620px){.desk .padbox{height: 160px;}}
+@media (max-width: 600px){.desk .handpad .hint{display: none;} .desk .padbox{height: 158px;} .desk .edit:has(.handpad) .tools{display: none;}}
+.desk .edit:has(.handpad) .paper{padding-bottom: 48px;}

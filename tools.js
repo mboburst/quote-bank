@@ -30,8 +30,12 @@ $('#snip').onclick=startSnip;
 // ---- read aloud with the voice of the device
 const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);let saying=0;
 const voice=()=>{const v=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang));return v.find(x=>/en[-_]GB/i.test(x.lang)&&x.localService)||v.find(x=>x.localService)||v[0]||null};
-const say=(t,rate=.95)=>new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=voice();u.lang=v?.lang||'en-GB';if(v)u.voice=v;u.rate=rate;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
-function sayWord(w){if(!canSay)return;stopSaying();speechSynthesis.cancel();say(w,.85).then(r=>{if(r===false)toast('This device has no English voice.')})}
+const say=(t,rate=.95,us)=>new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=us&&speechSynthesis.getVoices().find(x=>/en[-_]US/i.test(x.lang))||voice();u.lang=v?.lang||'en-GB';if(v)u.voice=v;u.rate=rate;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
+// how a word sounds: American English, from the CMU dictionary
+let PR=null;
+async function soundOf(word){if(!PR){PR=lib('dict/pron.js').then(()=>{const m=new Map;for(const l of window.PRON.split('\n')){const i=l.indexOf(' ');m.set(l.slice(0,i),l.slice(i+1))}window.PRON=null;return m}).catch(()=>{PR=null;return new Map})}const m=await PR,l=word.toLowerCase().replace(/[’]/g,"'").split(/[\s-]+/).filter(Boolean),o=l.map(w=>m.get(w));return l.length&&l.length<6&&o.every(Boolean)?'/'+o.join(' ')+'/':''}
+function sayBits(word){if(!word)return null;const s=h('span',{class:'ipa'});soundOf(word).then(t=>s.textContent=t);return h('span',{class:'snd'},s,canSay&&h('button',{type:'button',class:'quiet say','aria-label':'Listen to '+word,onclick(e){e.stopPropagation();sayWord(word)}},'Listen'))}
+function sayWord(w){if(!canSay)return;stopSaying();speechSynthesis.cancel();say(w,.85,true).then(r=>{if(r===false)toast('This device has no English voice.')})}
 function stopSaying(){saying++;if(canSay)speechSynthesis.cancel();const b=$('#listen');b.textContent='Listen';b.setAttribute('aria-pressed','false')}
 // short pieces, because browsers stop after about 15 seconds of one text
 const pieces=t=>(t.match(/[^.!?;]+[.!?;]*\s*/g)||[t]).flatMap(s=>s.length<220?[s]:s.match(/.{1,200}(?:\s|$)/g)||[s]).filter(s=>/\p{L}/u.test(s));

@@ -1,0 +1,49 @@
+'use strict';
+// Handwriting to text. On the website a small model on this device reads it. Inside Claude, Claude reads it
+const HR={w:null,ok:null,n:0,wait:new Map,tell:null};
+const handSaved=()=>{try{return localStorage.getItem('qb-hand')==='1'}catch{return false}};
+function canHand(){return!!ai()||!!HOST}
+function handStart(tell){HR.tell=tell||HR.tell;if(HR.ok)return HR.ok;return HR.ok=new Promise((ok,no)=>{const bad=m=>{console.error(m);HR.w?.terminate();HR.w=HR.ok=null;for(const x of HR.wait.values())x[1]({code:'hand'});HR.wait.clear();no({code:'hand'})};
+    try{HR.w=new Worker('hand.worker.js',{type:'module'})}catch(e){return bad(e)}HR.w.onerror=e=>bad(e.message||'worker');
+    HR.w.onmessage=({data:d})=>{if(d.mb!=null)return HR.tell?.(d.mb);if(d.ready){try{localStorage.setItem('qb-hand','1')}catch{}return ok()}if(d.fail)return bad(d.fail);const x=HR.wait.get(d.id);HR.wait.delete(d.id);if(x)d.error?x[1]({code:'hand'}):x[0](d.text)}})}
+const spanOf=a=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i<a.length;i+=2){x0=Math.min(x0,a[i]);x1=Math.max(x1,a[i]);y0=Math.min(y0,a[i+1]);y1=Math.max(y1,a[i+1])}return{x0,y0,x1,y1,h:y1-y0,w:x1-x0,cy:(y0+y1)/2}};
+// strokes (lists of x,y in the order they were written) grouped into lines
+function handLines(strokes,LH){const S1=strokes.map(a=>({a,...spanOf(a)}));if(!LH){const hs=S1.map(s=>s.h).filter(h=>h>2).sort((a,b)=>a-b);LH=Math.max(12,(hs[hs.length*.7|0]||20)*1.7)}
+  const big=S1.filter(s=>s.h>LH*.16),lines=[];for(const s of big.length?big:S1){let L=null,d=LH*.62;for(const l of lines){const near=l.s.reduce((a,b)=>Math.abs((b.x0+b.x1-s.x0-s.x1)/2)<Math.abs((a.x0+a.x1-s.x0-s.x1)/2)?b:a),k=Math.min(Math.abs(near.cy-s.cy),Math.abs(l.cy-s.cy));if(k<d){d=k;L=l}}if(!L)lines.push(L={s:[],cy:s.cy});L.s.push(s);L.cy=L.s.reduce((t,x)=>t+x.cy,0)/L.s.length}
+  // dots and dashes belong to the line they are closest to
+  if(big.length)for(const s of S1)if(!big.includes(s)){let L=lines[0],d=1e9;for(const l of lines)for(const b of l.s){const k=Math.hypot(Math.max(0,b.x0-s.x1,s.x0-b.x1),Math.max(0,b.y0-s.y1,s.y0-b.y1)*1.3);if(k<d){d=k;L=l}}L.s.push(s)}
+  return lines.sort((a,b)=>a.cy-b.cy).flatMap(l=>cutLong(l.s,LH))}
+function cutLong(s,LH){s.sort((a,b)=>a.x0-b.x0);const x0=s[0].x0,x1=Math.max(...s.map(z=>z.x1));if(x1-x0<LH*13)return[s];let best=0,at=-1,r=s[0].x1;for(let i=1;i<s.length;i++){const g=s[i].x0-r;if(r>x0+(x1-x0)*.25&&s[i].x0<x0+(x1-x0)*.75&&g>best){best=g;at=i}r=Math.max(r,s[i].x1)}return at<0?[s]:[...cutLong(s.slice(0,at),LH),...cutLong(s.slice(at),LH)]}
+function linePic(s,LH){const b=s.map(z=>z),x0=Math.min(...b.map(z=>z.x0)),x1=Math.max(...b.map(z=>z.x1)),y0=Math.min(...b.map(z=>z.y0)),y1=Math.max(...b.map(z=>z.y1)),H=120,k=Math.min(74/Math.max(y1-y0,(LH||0)*.5,4),2400/Math.max(1,x1-x0)),W=Math.max(H*6,Math.ceil((x1-x0)*k+48)),c=h('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,W,H);g.lineWidth=3.4;g.lineCap=g.lineJoin='round';g.strokeStyle='#000';g.translate(24-x0*k,(H-(y1-y0)*k)/2-y0*k);
+  for(const z of s)g.stroke(new Path2D(pathOf(z.a.map(v=>v*k))));return g.getImageData(0,0,W,H)}
+// small repairs: spaces before marks, "2. 4", and a full stop that nobody wrote
+function handTidy(t,s,LH){t=t.replace(/\s+/g,' ').replace(/ ([.,;:!?%)])/g,'$1').replace(/(\d)([.,]) (\d)/g,'$1$2$3').replace(/\bGSP ?\+/g,'GSP+').replace(/\( /g,'(').replace(/ ?['’] ?(s|t|re|ve|ll)\b/g,'’$1').trim();const z=s.at(-1),top=Math.min(...s.map(q=>q.y0)),bot=Math.max(...s.map(q=>q.y1)),dot=s.some(q=>q.w<LH*.16&&q.h<LH*.16&&q.cy>top+(bot-top)*.5&&q.x0>=z.x0-LH*.1);if(/[a-z0-9]\.$/i.test(t)&&!dot)t=t.slice(0,-1);return t}
+const handJoin=l=>l.filter(Boolean).reduce((t,x)=>!t?x:/\p{L}-$/u.test(t)&&/^\p{Ll}/u.test(x)?t.slice(0,-1)+x:t+' '+x,'');
+async function handRead(strokes,LH){strokes=strokes.filter(a=>a.length>1);if(!strokes.length)return'';if(ai())return readInk(await inkImage(strokes.map(a=>({a}))),true);await handStart();const all=handLines(strokes,LH);LH=LH||Math.max(12,...all.map(s=>Math.max(...s.map(z=>z.h))*1.3));
+  return handJoin(await Promise.all(all.map(async s=>{const p=linePic(s,LH),id=++HR.n;const t=await new Promise((ok,no)=>{HR.wait.set(id,[ok,no]);HR.w.postMessage({id,px:p.data.buffer,w:p.width,h:p.height},[p.data.buffer])});return handTidy(t,s,LH)})))}
+
+// ---- the writing area. put(text) places the words in the draft, act(name) does the rest
+function handPad(put,act){const LH=74;let strokes=[],line=null,sent=[],t=0,pen=false,busy=0,dead=false,chain=Promise.resolve();
+  const cv=h('canvas',{'aria-label':'Write here with your pen'}),say=h('span',{class:'hint','aria-live':'polite'}),load=h('div',{class:'padload'}),b=(l,f,c)=>h('button',{type:'button',class:'quiet '+(c||''),onpointerdown(e){e.preventDefault()},onclick:f},l);
+  const el=h('div',{class:'handpad'},h('div',{class:'row'},say,b('Undo',()=>{if(strokes.length){strokes.pop();draw();wait()}else act('undo')}),b('Delete word',()=>act('word')),b('New paragraph',()=>flush().then(()=>act('para'))),b('Close',()=>{flush().then(()=>act('close'))})),h('div',{class:'padbox'},cv,load));
+  const hint=()=>{say.textContent=busy?'Reading...':'Write here. It turns into text when you pause.'};
+  const g=cv.getContext('2d',{desynchronized:true});let W=0,H=0;
+  const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function draw(){const d=Math.min(3,devicePixelRatio||1);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);g.lineWidth=1;g.strokeStyle=css('--line')||'#ddd';for(let y=LH*.95;y<H;y+=LH){g.beginPath();g.moveTo(12,Math.round(y)+.5);g.lineTo(W-12,Math.round(y)+.5);g.stroke()}
+    g.lineCap=g.lineJoin='round';g.lineWidth=2.6;const ink=css('--ink')||'#111';g.strokeStyle=ink;g.globalAlpha=.3;for(const a of sent.flat())g.stroke(new Path2D(pathOf(a)));g.globalAlpha=1;for(const a of strokes)g.stroke(new Path2D(pathOf(a)));if(line)g.stroke(new Path2D(pathOf(line)))}
+  const size=()=>{const r=cv.parentElement.getBoundingClientRect(),d=Math.min(3,devicePixelRatio||1);if(!r.width||(r.width===W&&r.height===H))return;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;draw()};
+  const ro=new ResizeObserver(size);ro.observe(cv);
+  function send(l){if(!l.length)return chain;sent.push(l);busy++;hint();draw();const job=handRead(l,LH);job.catch(()=>{});return chain=chain.then(async()=>{try{const x=await job;if(!dead&&x)put(x);else if(!x)toast('That was not readable. Write it once more.')}catch(e){if(!dead){strokes=[...l,...strokes];toast(e?.code==='unreadable'?'That was not readable. Write it once more.':e?.code==='hand'?'The handwriting reader stopped. Your writing is still here.':aiMsg(e))}}
+    sent=sent.filter(z=>z!==l);busy--;if(!dead){hint();draw()}})}
+  const flush=()=>{clearTimeout(t);const l=strokes;strokes=[];return send(l)};
+  const wait=()=>{clearTimeout(t);if(strokes.length)t=setTimeout(()=>{if(!line&&load.hidden)flush()},1100)};
+  const at=e=>{const r=cv.getBoundingClientRect();return[Math.round((e.clientX-r.left)*10)/10,Math.round((e.clientY-r.top)*10)/10]};
+  cv.onpointerdown=e=>{e.preventDefault();if(e.pointerType==='pen')pen=true;else if(pen&&e.pointerType==='touch'||!e.isPrimary)return;if(e.button>0||line)return;clearTimeout(t);try{cv.setPointerCapture(e.pointerId)}catch{}line=at(e);line.id=e.pointerId;draw()};
+  cv.onpointermove=e=>{if(!line||e.pointerId!==line.id)return;const c=e.getCoalescedEvents?.(),n=line.length;for(const v of c?.length?c:[e]){const[x,y]=at(v);if(Math.hypot(x-line.at(-2),y-line.at(-1))>.7)line.push(x,y)}if(line.length>n){const s=line.slice(Math.max(0,n-4));g.lineWidth=2.6;g.strokeStyle=css('--ink')||'#111';g.stroke(new Path2D('M'+s[0]+' '+s[1]+s.slice(2).map((v,i)=>i%2?' '+v:'L'+v).join('')))}};
+  const up=e=>{if(!line||e.pointerId!==line.id)return;strokes.push([...line]);line=null;draw();
+    // finished lines are read while you go on with the next one
+    if(load.hidden&&!ai()){const l=handLines(strokes,LH);if(l.length>2){const lo=Math.max(...l.at(-1).map(s=>s.cy)),last=new Set(l.at(-1).map(s=>s.a)),prev=new Set(l.at(-2).map(s=>s.a)),done=strokes.filter(a=>!last.has(a)&&!prev.has(a));if(done.length&&lo){strokes=strokes.filter(a=>last.has(a)||prev.has(a));send(done)}}}wait()};
+  cv.onpointerup=up;cv.onpointercancel=up;cv.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});cv.oncontextmenu=e=>e.preventDefault();
+  const go=()=>{fill(load,h('p',{},'Getting the handwriting reader ready...'));handStart(mb=>{if(!dead&&!load.hidden)load.firstChild.textContent='Getting the handwriting reader ready... '+Math.round(mb)+' MB'}).then(()=>{load.hidden=true;hint();wait()},()=>fill(load,h('p',{},'The handwriting reader did not load. Check the connection.'),h('button',{type:'button',class:'main',onclick:go},'Try again')))};
+  if(ai())load.hidden=true;else if(handSaved())go();else fill(load,h('p',{},'The first time, the page loads a handwriting reader of about 95 MB. Use Wi-Fi. After that it stays on this device, works offline, and your writing is not sent anywhere.'),h('button',{type:'button',class:'main',onclick:go},'Load it'));
+  hint();return{el,flush,close(){dead=true;clearTimeout(t);ro.disconnect();el.remove()}}}
