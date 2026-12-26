@@ -12,7 +12,7 @@ function readerEmpty(msg){fill($('#rempty'),h('div',{class:'empty',style:'backgr
 async function loadPdf(buf){await lib(PDFJS+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';return pdfjsLib.getDocument({data:buf,isEvalSupported:false}).promise}
 
 function pickPdf(id){const i=h('input',{type:'file',accept:'application/pdf,.pdf'});i.onchange=()=>openFile(i.files[0],id);i.click()}
-async function openFile(f,ref){if(!f)return;go('reader');const buf=await f.arrayBuffer();readerEmpty('Opening '+f.name+'...');
+async function openFile(f,ref){if(!f)return;go('reader');closeShelf();const into=intoFolder;intoFolder='';const buf=await f.arrayBuffer();readerEmpty('Opening '+f.name+'...');
   let doc;try{doc=await loadPdf(buf.slice(0))}catch(e){console.error(e);return readerEmpty(e?.name==='PasswordException'?'This PDF is locked with a password':'This file could not be opened as a PDF')}
   await show(doc,null,f.name);
   if(!ref)for(let i=0;!(S.ready.library&&S.ready.reading)&&i<40;i++)await wait(250);
@@ -23,7 +23,7 @@ async function openFile(f,ref){if(!f)return;go('reader');const buf=await f.array
   const blob=new Blob([buf],{type:'application/pdf'});await local('put',ref,blob);
   const old=S.reading.get(ref)||{};let asset=null;
   if(files){toast('Keeping a copy for your other devices...');try{asset=(await files.upload(blob,{type:'application/pdf'})).id;toast('Paper kept in your library')}catch(e){toast(e.code==='too_large'?'This PDF is over 32 MB, so it opens only on this device.':e.code==='quota_or_state'?'PDF storage is full, so this paper opens only on this device.':'The copy was not stored, so this paper opens only on this device.')}}
-  const rec={...old,name:f.name,pages:doc.numPages,last:old.last||R.cur};if(asset){rec.asset=asset}
+  const rec={...old,...(into&&!old.folder&&{folder:into}),name:f.name,pages:doc.numPages,last:old.last||R.cur};if(asset){rec.asset=asset}
   S.reading.set(ref,rec);await put('reading/'+ref,rec).catch(()=>{});
   if(asset&&old.asset&&old.asset!==asset)files.delete(old.asset).catch(()=>{});
   drawReaderBar()}
@@ -45,7 +45,7 @@ async function matchRef(doc,f){const meta=await doc.getMetadata().catch(()=>null
       h('button',{type:'button',onclick(){end(null)}},'Use the file name'),h('button',{type:'button',onclick(){manual({title:meta?.info?.Title||''})}},'Type it in'),
       h('button',{type:'button',class:'main',async onclick(){const r=await frontOf(doc).catch(()=>({}));if(!done)manual(r)}},'Fill in from page one'))));
     d.onclose=()=>{if(!done)res(null)};d.showModal()})}
-async function openRef(id,page){if(String(id).startsWith('note-'))return openNote(id.slice(5),page);go('reader');if(R.ref===id&&R.doc){if(page)toPage(page);return}
+async function openRef(id,page){if(String(id).startsWith('note-'))return openNote(id.slice(5),page);closeShelf();go('reader');if(R.ref===id&&R.doc){if(page)toPage(page);return}
   const rd=S.reading.get(id);if(!rd)return;readerEmpty('Opening '+cite(S.refs.get(id))+'...');
   let blob=await local('get',id);
   if(!blob&&rd.asset){try{if(HOST)blob=await HOST.file(rd.asset);else{const r=await fetch('/_blob/'+rd.asset);if(!r.ok)throw 0;blob=await r.blob()};local('put',id,blob)}catch{blob=null}}

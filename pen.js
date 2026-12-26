@@ -80,7 +80,7 @@ function drawMarkBar(){const b=$('#markbar');b.hidden=!M.length;if(!M.length)ret
     M.length===1&&!saved&&h('span',{class:'hint tip'},'Tap more highlights to join them.'))}
 const markDraft=(list,text)=>{if(R.note)return{text,kind:'note',hl:null,marks:null,page:'',ref:theNote()?.ref||undefined};const hl=mergeHl(list.flatMap(x=>x[1].hl));return{text,hl,marks:R.ref?list.map(x=>x[0]):null,page:String(printed(hl[0].p)),ref:R.ref||undefined}};
 function saveMarks(list,text){setDraft(markDraft(list,text),true);M=[];drawMarkBar();drawHL();hot();openSide();runAI()}
-function openSide(list){if(!list&&vis('passages')){closeSide();$('#v-passages .col').scrollTo({top:0});return}fill($('#marklist'),list||[]);$('#cap-reader').hidden=!!list;$('#side').classList.add('open');$('#side').scrollTop=0}
+function openSide(list){closeShelf();if(!list&&vis('passages')){closeSide();$('#v-passages .col').scrollTo({top:0});return}fill($('#marklist'),list||[]);$('#cap-reader').hidden=!!list;$('#side').classList.add('open');$('#side').scrollTop=0}
 function loose(ref){const ps=[...S.passages.values()].filter(p=>p.ref===ref),inP=new Set(ps.flatMap(p=>p.marks||[])),txt=ps.map(p=>squash(p.text)).join('\n');return[...S.marks].filter(([id,m])=>m.ref===ref&&!m.skip&&!m.ty&&!inP.has(id)&&(m.text||'').split(/\s+/).length>3&&!txt.includes(squash(m.text))).map(x=>x[0])}
 let looseT;
 function countLoose(){clearTimeout(looseT);looseT=setTimeout(countNow,250)}

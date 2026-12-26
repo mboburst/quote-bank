@@ -1,6 +1,6 @@
 'use strict';
 // Navigation, live data and start-up
-const DRAW={passages:()=>drawPassages(),reader:()=>{drawReaderBar();drawHL()},search:()=>drawFind(),writing:()=>QB.desk?.draw(),categories:()=>drawSched(),words:()=>drawWords(),library:()=>drawLibrary(),backup:()=>drawBackup()};
+const DRAW={passages:()=>drawPassages(),reader:()=>{drawReaderBar();drawHL();drawShelf()},search:()=>drawFind(),writing:()=>QB.desk?.draw(),categories:()=>drawSched(),words:()=>drawWords(),library:()=>drawLibrary(),backup:()=>drawBackup()};
 let paintT;
 function paint(){cancelAnimationFrame(paintT);paintT=requestAnimationFrame(()=>{DRAW[S.view]();if(S.split)DRAW[S.split]();drawCats();if(!$('#cap-refq',cap))drawRef()})}
 
