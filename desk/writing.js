@@ -203,7 +203,7 @@ export function docPage(root, id) {
   const counter = () => { const n = count1(map()), d = get('wlog', today())?.docs?.[id]; count.textContent = `${plural(n, 'word')}${doc.goal ? ` of ${doc.goal.toLocaleString('en-GB')}` : ''}, ${Math.max(0, n - (d?.s ?? w0))} new today`; count.style.setProperty('--done', doc.goal ? Math.min(100, n / doc.goal * 100) + '%' : '0%'); };
   function changed() { saved.textContent = 'Saving…'; saveSoon(); checkSoon(); counter(); sourcesSoon(); paintAll(); clearTimeout(snapT); snapT = setTimeout(() => !dead && snap(), 450); }
   const paintAll = () => paintMath(ed).catch(e => { if (!offline) toast(e.message, { bad: true }); offline = true; }); let offline;
-  ed.addEventListener('input', () => { settle(ed); changed(); if (!pad && PU.paras.size) { PU.paras.clear(); tint(); } });
+  ed.addEventListener('input', () => { settle(ed); changed(); if (!pad && (PU.paras.size || FX.list.length)) { PU.paras.clear(); FX.list = []; tint(); } });
   ed.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && e.data === '@') { const s = getSelection(), b = s.anchorNode?.nodeType === 3 ? s.anchorNode.data[s.anchorOffset - 1] : ' '; if (!b || /[\s(\u00a0\u200b]/.test(b)) { e.preventDefault(); insertCite(); } } });
   ed.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 's') { e.preventDefault(); saveSoon.flush(); save(); } });
   ed.addEventListener('paste', e => { e.preventDefault(); const html = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (bar.paste(html, t)) return; snap(); if (html) insertSpan(sanitize(html).innerHTML); else if (!putTex(t)) document.execCommand('insertText', false, t); refresh(); changed(); });
@@ -320,7 +320,7 @@ export function docPage(root, id) {
   }
   const seen = (p, auto = true) => { const { m, U } = parts(p); for (const u of U) { if (PU.mine.has(u.sig) && PU.mine.get(u.sig) !== u.m) { PU.mine.delete(u.sig); PU.kept.set(u.sig, 0); } if (PU.kept.get(u.sig) || auto && PU.kept.has(u.sig)) u.lock = true; u.mine = PU.mine.has(u.sig); } return { m, U }; };
   /** The changed places have a soft colour, so that you can look at them. */
-  function tint() { if (!window.CSS?.highlights) return; const rs = []; for (const p of PU.paras) { if (!p.isConnected) { PU.paras.delete(p); continue; } const { m, U } = seen(p); for (const u of U) if (u.mine) rs.push(m.range(u.from, u.at + u.m.length)); } rs.length ? CSS.highlights.set('hl-punct', new Highlight(...rs)) : CSS.highlights.delete('hl-punct'); }
+  function tint() { if (!window.CSS?.highlights) return; const rs = live().map(x => x.r); for (const p of PU.paras) { if (!p.isConnected) { PU.paras.delete(p); continue; } const { m, U } = seen(p); for (const u of U) if (u.mine) rs.push(m.range(u.from, u.at + u.m.length)); } rs.length ? CSS.highlights.set('hl-punct', new Highlight(...rs)) : CSS.highlights.delete('hl-punct'); }
   /** One paragraph. auto: only what was written by hand now, a few words behind the pen. Returns the number of changes, or -1 when the text changed meanwhile. */
   async function repair(p, { auto = false, end = false } = {}) {
     const a = parts(p); if (a.U.length < 2) return 0; const c0 = auto && pad && !end ? cursorIn(p) : -1, at = a.U.findLastIndex(u => u.from < c0), from = at < 0 ? 0 : Math.max(0, at - 110), to = at < 0 ? a.U.length : at + 30, P = await window.punctAsk(a.U.slice(from, to).map(u => u.w)); if (dead || !p.isConnected) return -1;
@@ -329,15 +329,55 @@ export function docPage(root, id) {
     const l = window.punctPlan(U, P, { end: end && p.tagName === 'P', ahead: auto && pad && !end ? 4 : 0 }); if (!l.length) return 0;
     const low = new Set(ed.textContent.match(/(?<![\p{L}'’])\p{Ll}[\p{Ll}'’]+/gu)), has = w => low.has(w); snap(); for (const [i, to] of l.toReversed()) { setMark(m, U, i, to, has); PU.mine.set(U[i].sig, to); } PU.paras.add(p); keepCaret(); changed(); snap(); return l.length;
   }
-  function autoFix(p, end) { if (!window.punctOn?.() || !plainPara(p) || PU.soon && !end) return; if (!end) PU.soon = true; PU.q = PU.q.then(() => { if (!end) PU.soon = false; return repair(p, { auto: true, end }); }).then(n => { if (n > 0) { tint(); pad?.paint(); } }).catch(e => console.error(e)); }
+  /* spelling and grammar (fix.worker.js): list holds what was changed, as a place in the text with the words before and after.
+     A change that you undid is not made again by itself, and a word that you chose yourself is never changed */
+  const FX = { list: [], undone: new Set(), kept: new Set(), judged: new Set() }, bareText = t => t.replace(/[\u200b\ufeff]/g, '').replace(/\u00a0/g, ' '), fxKey = (U, i, was) => (U[i - 1]?.w || '').toLowerCase() + ' ' + was.toLowerCase();
+  const live = () => FX.list = FX.list.filter(x => x.r.startContainer.isConnected && ed.contains(x.r.startContainer) && bareText(x.r.toString()).toLowerCase() === x.now.toLowerCase());
+  const changedAt = at => at && live().find(x => x.r.comparePoint(at.startContainer, at.startOffset) === 0);
+  /** Puts words in the place of the words a to b (without b). Inside one piece of text only, so that no format is lost. */
+  function reword(m, U, a, b, words, note = true) {
+    const inside = u => u.from + Math.max(0, m.text.slice(u.from, u.to).indexOf(u.w)); let i = a, j = b, now = words.join(' '); if (a === b) { if (!U[a]) return false; j = a + 1; now += ' ' + U[a].w; } else if (!words.length) { if (!U[b]) return false; j = b + 1; now = U[b].w; }
+    const from = inside(U[i]), last = U[j - 1], to = inside(last) + last.w.length, was = bareText(m.text.slice(from, to)), r = m.range(from, to); if (r.startContainer !== r.endContainer || r.startContainer.nodeType !== 3 || bareText(r.toString()) !== was) return false;
+    const n = r.startContainer, o = r.startOffset; poke(n, o, r.endOffset - o, now); if (note) { const q = document.createRange(); q.setStart(n, o); q.setEnd(n, o + now.length); live(); const old = FX.list.find(x => x.r.startContainer === n && x.r.startOffset < o + now.length && x.r.endOffset > o); if (old) FX.list.splice(FX.list.indexOf(old), 1); FX.list.push({ r: q, now, was: old && old.now.toLowerCase() === was.toLowerCase() ? old.was : was }); }
+    return true;
+  }
+  /** What was judged must still stand there. Words that came after it do not matter. */
+  const still = (A, U, a, b) => { for (let i = Math.max(0, a - 2); i <= Math.min(b, A.length - 1); i++) if (A[i].w !== U[i]?.w) return false; return true; };
+  const oldText = (U, auto) => { if (auto) U.forEach((u, i) => { if (PU.old.has(oldKey(U, i))) u.lock = u.was = true; }); return U; };
+  async function apply(p, U, l, auto) { let n = 0; if (dead || !p.isConnected || !l.length) return 0; snap(); p.normalize(); for (const [a, b, w] of l.toReversed()) { const q = parts(p); if (!still(U, q.U, a, b)) continue; const k = fxKey(U, a, U[a]?.w || ''); if (FX.kept.has(k) || auto && FX.undone.has(k) || !reword(q.m, q.U, a, b, w)) continue; const x = FX.list.at(-1); x.key = k; if (b - a === 1 && w.length === 1) window.inkRename?.(U[a].w, w[0]); n++; } if (n) { keepCaret(); changed(); snap(); tint(); pad?.paint(); } return n; }
+  /** Undo, and which corrections went away with it. */
+  const pairs = () => new Set(paras().flatMap(p => { const { U } = parts(p); return U.map((u, i) => fxKey(U, i, u.w)); }));
+  function back() { const l = live().filter(x => x.key), b = l.length ? pairs() : null; step(-1); if (b) { const now = pairs(); for (const x of l) if (!b.has(x.key) && now.has(x.key)) FX.undone.add(x.key); } }
+  /** auto: only what the pen wrote now. The words are judged a little behind the pen, a sentence when it is finished. */
+  async function respell(p, { auto = false, end = false } = {}) {
+    const { U } = parts(p); oldText(U, auto); const c = auto && pad && !end ? cursorIn(p) : 1e9, k = U.findLastIndex(u => u.from < c), stop = c === 1e9 ? U.length : k - 2, from = auto ? Math.max(0, stop - 60) : 0, id = i => U.slice(Math.max(0, i - 2), i + 3).map(u => u.w).join(' ') + (auto ? '' : '!'), at = [];
+    for (let i = from; i < stop; i++) if (!U[i].lock && !(auto && FX.judged.has(id(i)))) at.push(i); if (!at.length) return 0; const base = Math.max(0, at[0] - 40), S = U.slice(base, Math.max(at.at(-1) + 24, k + 1)).map(u => ({ w: u.w, m: u.m, lock: u.lock, alts: u.was || !auto && !pad ? null : window.inkWord?.(u.w) }));
+    const l = await window.fixAsk({ words: S, places: at.map(i => i - base) }); for (const i of at) FX.judged.add(id(i)); return apply(p, U, l.map(([i, w]) => [i + base, i + base + 1, [w]]), auto);
+  }
+  async function regram(p, { auto = false, end = false } = {}) {
+    let n = 0; for (let round = 0; round < 2; round++) {
+      const { U } = parts(p); oldText(U, auto); const c = auto && pad && !end ? cursorIn(p) : 1e9, k = U.findLastIndex(u => u.from < c), all = []; let a = 0; U.forEach((u, i) => { if (/[.?!]$/.test(u.m) || i === U.length - 1 && (end || !auto)) { if (c === 1e9 || i < k) all.push([a, i + 1]); a = i + 1; } });
+      const jobs = all.filter(([a, b]) => U.slice(a, b).some(u => !u.lock) && !FX.judged.has(U.slice(a, b).map(u => u.w + u.m).join(' '))).slice(auto ? -3 : 0); let got = 0; for (const [a, b] of jobs.toReversed()) { FX.judged.add(U.slice(a, b).map(u => u.w + u.m).join(' ')); const l = await window.fixAsk({ sent: U.slice(a, b).map(u => ({ w: u.w, m: u.m, lock: u.lock, cited: u.cited })) }); if (dead) return n; got += await apply(p, U, l.map(([x, y, w]) => [x + a, y + a, w]), auto); }
+      n += got; if (!got) break;
+    } return n;
+  }
+  function autoFix(p, end) { if (!window.punctOn?.() || !plainPara(p) || PU.soon && !end) return; if (!end) PU.soon = true; PU.q = PU.q.then(() => { if (!end) PU.soon = false; const o = { auto: true, end }; return (async () => { const ok = window.fixOn?.(); if (ok) await respell(p, o).catch(e => console.error(e)); const n = dead ? 0 : await repair(p, o); if (n > 0) { tint(); pad?.paint(); } if (ok && !dead) await regram(p, o); })(); }).catch(e => console.error(e)); }
   async function punct(whole) {
     const s = getSelection(), r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : caret, one = paraAt(r?.startContainer), l = whole ? paras() : r && !r.collapsed ? paras().filter(p => r.intersectsNode(p)) : plainPara(one) ? [one] : [];
     if (!l.length) { toast('Put the cursor in a paragraph first. Headings, tables and block quotes stay as they are.'); return; } if (!await window.punctGet()) return;
-    snap(); const from = at1; let n = 0; if (l.length > 2) toast('Reading the punctuation…'); try { for (const p of l) { if (dead) return; n += Math.max(0, await repair(p, { end: true })); } } catch { toast('The punctuation could not be read. Try again.', { bad: true }); return; }
-    const to = at1; tint(); toast(n ? `${plural(n, 'place')} changed. Look at the coloured words.` : 'The punctuation looks right.', n ? { action: 'Undo', onaction: () => { do step(-1); while (at1 > from && at1 < to); tint(); } } : {});
+    snap(); const from = at1; let n = 0; let halt = false, i = 0; FX.judged.clear(); try { for (const p of l) { if (dead) return; if (halt) break; i++; if (l.length > 1 || p.textContent.length > 600) toast(l.length > 1 ? `Correcting ${i} of ${l.length}…` : 'Correcting…', { action: 'Stop', onaction: () => { halt = true; } }); n += await respell(p, { end: true }); n += Math.max(0, await repair(p, { end: true })); n += await regram(p, { end: true }); } } catch (e) { console.error(e); toast('The text could not be read. Try again.', { bad: true }); return; }
+    const to = at1; tint(); toast(n ? `${plural(n, 'place')} changed. Click a coloured word to see what stood there.` : 'Nothing to correct.', n ? { action: 'Undo', onaction: () => { do step(-1); while (at1 > from && at1 < to); tint(); } } : {});
   }
   /** The word at a place in the text. */
   const nearest = at => { const p = paraAt(at?.startContainer); if (!p) return null; const c = cursorIn(p, at), { m, U } = parts(p), i = U.findLastIndex(u => u.from <= c); return i < 0 || U[i].m.length > 1 ? null : { p, m, U, i }; };
+  const lastWord = () => { const q = nearest(getSelection().rangeCount ? getSelection().getRangeAt(0) : null); return q ? [q.U, q.i, q.U[q.i].w] : [[], 0, '']; };
+  /** Another word in the place of the tapped one, or what stood there before a correction. It is not corrected again. */
+  function putWord(at, w) {
+    const x = changedAt(at), q = nearest(at); if (!q) return false; snap(); if (x && x.was === w) { const n = x.r.startContainer, o = x.r.startOffset; poke(n, o, x.r.endOffset - o, w); FX.list.splice(FX.list.indexOf(x), 1); } else { const up = /^\p{Lu}/u.test(q.U[q.i].w); window.inkRename?.(q.U[q.i].w, w); if (!reword(q.m, q.U, q.i, q.i + 1, [up ? w[0].toUpperCase() + w.slice(1) : w], false)) return false; }
+    const now = parts(q.p).U; for (let i = Math.max(0, q.i - 2); i < Math.min(now.length, q.i + 3); i++) FX.kept.add(fxKey(now, i, now[i].w)); keepCaret(); changed(); snap(); tint(); return true;
+  }
+  // a click on a coloured word tells what stood there
+  ed.addEventListener('click', () => { if (pad || !FX.list.length) return; const s = getSelection(), at = s.rangeCount && s.isCollapsed ? s.getRangeAt(0).cloneRange() : null, x = changedAt(at); if (x) toast(`Before: “${x.was}”`, { action: 'Put it back', onaction: () => { putWord(at, x.was); restoreCaret(); } }); });
   function hand() {
     const b = root.querySelector('.hand-btn'); if (pad) { pad.close(); pad = null; root.classList.remove('handing'); ed.inputMode = ''; b?.setAttribute('aria-pressed', 'false'); return; }
     keepCaret(); ed.inputMode = 'none'; b?.setAttribute('aria-pressed', 'true');
@@ -345,15 +385,15 @@ export function docPage(root, id) {
     const rect = () => { const s = getSelection(), r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0) : caret; if (!r) return null; const q = r.getClientRects(), b = q[q.length - 1] || r.getBoundingClientRect(); if (b.height) return { left: r.collapsed ? b.left : b.right, top: b.top, height: b.height }; const p = (r.startContainer === ed ? ed.children[r.startOffset] || ed.lastElementChild : paraAt(r.startContainer))?.getBoundingClientRect(); return p ? { left: p.left, top: p.top, height: Math.min(p.height, 28) } : null; };
     const place = (x, y) => { const last = ed.lastElementChild, end = last && y > last.getBoundingClientRect().bottom, r = end ? document.createRange() : document.caretRangeFromPoint?.(x, y); if (!r) return; if (end) { r.selectNodeContents(last); r.collapse(false); } else if (!ed.contains(r.startContainer)) return; ed.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(r); keepCaret(); };
     const now = () => paraAt(getSelection().anchorNode), put = t => { snap(); spot(); type(t); keepCaret(); changed(); snap(); autoFix(now()); };
-    const act = (a, old, neu) => { if (a === 'close') { if (pad) { const p = now(); hand(); autoFix(p); } return; } if (a === 'undo' || a === 'redo') { const n = at1; step(a === 'undo' ? -1 : 1); tint(); return at1 !== n; }
+    const act = (a, old, neu) => { if (a === 'close') { if (pad) { const p = now(); hand(); autoFix(p); } return; } if (a === 'undo' || a === 'redo') { const n = at1; a === 'undo' ? back() : step(1); tint(); return at1 !== n; }
       if (a === 'aim') { const s = getSelection(); return s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null; } if (a === 'go') { if (ed.contains(old.startContainer)) { getSelection().collapse(old.startContainer, old.startOffset); keepCaret(); } return; }
-      if (a === 'near') { const q = nearest(old); return q && { word: q.U[q.i].w, mark: q.U[q.i].m }; } if (a === 'fix') { autoFix(now()); return; }
+      if (a === 'near') { const q = nearest(old); if (!q) return q; const w = q.U[q.i].w, x = changedAt(old), l = window.inkWord?.(w) || [], top = l[0]?.[1], same = new Set([w.toLowerCase(), x?.was.toLowerCase()]); return { word: w, mark: q.U[q.i].m, other: [...(x ? [[x.was, true]] : []), ...l.filter(([t, v]) => v > top - 10 && !same.has(t.toLowerCase())).slice(0, x ? 2 : 3).map(([t]) => [t, false])] }; } if (a === 'fix') { autoFix(now()); return; }
       snap(); spot(); const was = ed.innerHTML; if (a === 'mark') { const q = nearest(neu); if (!q || q.U[q.i].m === old) return false; const low = ed.textContent; setMark(q.m, q.U, q.i, old, w => new RegExp('(?<!\\p{L})' + w + '(?!\\p{L})', 'u').test(low)); PU.mine.delete(q.U[q.i].sig); PU.kept.set(q.U[q.i].sig, 1); keepCaret(); changed(); snap(); tint(); return true; }
       // only the words that differ, because a mark before them may have been corrected
-      if (a === 'swap') { let k = 0; while (k < old.length && old[k] === neu[k]) k++; k = old.lastIndexOf(' ', k - 1) + 1; const ok = swapBack(old.slice(k), neu.slice(k)); keepCaret(); changed(); snap(); return ok; } if (a === 'para') { const p = now(), s = getSelection(), r = document.createRange(); if (p) { r.selectNodeContents(p); r.setStart(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/\u200b/g, '').trim()) autoFix(p, true); } } if (a === 'para') document.execCommand('insertParagraph'); if (a === 'space' && !/(^|\s)$/.test(before())) document.execCommand('insertText', false, ' ');
+      if (a === 'swap') { let k = 0; while (k < old.length && old[k] === neu[k]) k++; k = old.lastIndexOf(' ', k - 1) + 1; const ok = swapBack(old.slice(k), neu.slice(k)); keepCaret(); changed(); FX.kept.add(fxKey(...lastWord())); snap(); return ok; } if (a === 'word2') return putWord(neu, old); if (a === 'para') { const p = now(), s = getSelection(), r = document.createRange(); if (p) { r.selectNodeContents(p); r.setStart(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/\u200b/g, '').trim()) autoFix(p, true); } } if (a === 'para') document.execCommand('insertParagraph'); if (a === 'space' && !/(^|\s)$/.test(before())) document.execCommand('insertText', false, ' ');
       // one letter, or one citation or formula. The invisible marks beside them do not count
       if (a === 'char') for (let i = 0; i < 4; i++) { const s = getSelection(); if (s.isCollapsed) s.modify('extend', 'backward', 'character'); const t = s.toString(); document.execCommand('delete'); if (!t || t.replace(/\u200b/g, '')) break; } if (a === 'word') { const s = getSelection(); if (s.isCollapsed) { s.modify('extend', 'backward', 'word'); } document.execCommand('delete'); } keepCaret(); changed(); snap(); return ed.innerHTML !== was; };
-    if (window.punctWords) { PU.old = new Set(paras().flatMap(p => { const { U } = parts(p); return U.map((u, i) => oldKey(U, i)); })); PU.paras.clear(); tint(); }
+    if (window.punctWords) { PU.old = new Set(paras().flatMap(p => { const { U } = parts(p); return U.map((u, i) => oldKey(U, i)); })); PU.paras.clear(); FX.list = []; FX.judged.clear(); tint(); }
     root.classList.add('handing'); spot(); keepCaret(); pad = window.handPad(put, act, { page, caret: rect, place }); page.before(pad.el); page.prepend(pad.layer); requestAnimationFrame(() => pad?.start());
   }
 

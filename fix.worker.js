@@ -1,0 +1,16 @@
+// Finds wrong spelling and grammar on this device. Nothing you write is sent anywhere. The rules are in fix/core.js.
+// Models: DistilBERT (Hugging Face, Apache 2.0) and T5-efficient-mini for grammar (V. Sheratin, MIT), run by ONNX Runtime Web (Microsoft, MIT).
+import{fixer,bertCut,t5Cut,wordList}from'./fix/core.js';
+const LIB='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',BOX='qb-fix-1';let ort,fix,told=0;const sofar={},list=wordList();
+async function grab(f){const url=new URL('fix/'+f,location.href).href,box=await caches.open(BOX).catch(()=>null),hit=await box?.match(url);if(hit)return new Uint8Array(await hit.arrayBuffer());
+  const r=await fetch(url);if(!r.ok)throw Error('fix '+r.status);const rd=r.body.getReader(),parts=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;sofar[f]=n;const t=Date.now();if(t-told>250){told=t;postMessage({mb:Object.values(sofar).reduce((a,b)=>a+b,0)/1e6})}}
+  const b=new Blob(parts);await box?.put(url,new Response(b)).catch(()=>{});return new Uint8Array(await b.arrayBuffer())}
+async function start(){ort=await import(LIB+'ort.wasm.min.mjs');ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=LIB;ort.env.logLevel='error';const txt=b=>new TextDecoder().decode(b),common=fetch('dict/common.txt').then(r=>{if(!r.ok)throw Error('words '+r.status);return r.text()}),[b,e,d,bt,tt]=await Promise.all(['bert.onnx','enc.onnx','dec.onnx','bert.txt','t5.txt'].map(grab));list.load(await common);
+  const open=m=>ort.InferenceSession.create(m,{executionProviders:['wasm']}),B=await open(b),E=await open(e),D=await open(d);fix=fixer(nets(ort,B,E,D),bertCut(txt(bt)),t5Cut(txt(tt)),list)}
+// the models behind plain lists of numbers
+export function nets(ort,B,E,D){const T=(l,dims)=>new ort.Tensor('int64',BigInt64Array.from(l,BigInt),dims),ones=(n,dims)=>new ort.Tensor('int64',new BigInt64Array(n).fill(1n),dims);
+  return{async bert(ids,pos){const L=Math.max(...ids.map(x=>x.length)),a=[],m=[];for(const x of ids)for(let i=0;i<L;i++){a.push(x[i]??0);m.push(i<x.length?1:0)}const r=await B.run({input_ids:T(a,[ids.length,L]),attention_mask:T(m,[ids.length,L]),pos:T(pos.flat(),[pos.length,2])});return{data:r.logits.data,V:r.logits.dims.at(-1)}},
+    async enc(ids){return(await E.run({input_ids:T(ids,[1,ids.length]),attention_mask:ones(ids.length,[1,ids.length])})).hidden_states},
+    async dec(ys,h,n,pos){const b=ys.length;let H=h;if(b>1){const d=new Float32Array(h.data.length*b);for(let i=0;i<b;i++)d.set(h.data,i*h.data.length);H=new ort.Tensor('float32',d,[b,...h.dims.slice(1)])}const r=await D.run({input_ids:T(ys.flat(),[b,ys[0].length]),encoder_attention_mask:ones(n*b,[b,n]),encoder_hidden_states:H,pos:T(pos,[pos.length])});return{data:r.logits.data,V:r.logits.dims.at(-1)}}}}
+if(typeof document==='undefined'&&typeof postMessage==='function'&&globalThis.WorkerGlobalScope){const ready=start();ready.then(()=>postMessage({ready:true}),e=>postMessage({fail:String(e?.message||e)}));let line=ready.catch(()=>{});
+  onmessage=({data:{id,own,words,places,sent}})=>{line=line.then(async()=>{if(own){for(const[w,v]of own)list.add(w,v);return}try{await ready;postMessage({id,p:sent?await fix.sentence(sent):await fix.words(words,places)})}catch(e){postMessage({id,error:String(e?.message||e)})}})}}

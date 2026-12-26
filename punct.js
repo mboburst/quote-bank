@@ -38,6 +38,17 @@ function punctStart(tell){PN.tell=tell||PN.tell;if(PN.ok)return PN.ok;return PN.
     try{PN.w=new Worker('punct.worker.js',{type:'module'})}catch(e){return bad(e)}PN.w.onerror=e=>bad(e.message||'worker');
     PN.w.onmessage=({data:d})=>{if(d.mb!=null)return PN.tell?.(d.mb);if(d.ready){pstore('qb-punct-in','1');return ok()}if(d.fail)return bad(d.fail);const x=PN.wait.get(d.id);PN.wait.delete(d.id);if(x)d.error?x[1](Error(d.error)):x[0](d.p)}})}
 async function punctAsk(words){await punctStart();const id=++PN.n;return new Promise((ok,no)=>{PN.wait.set(id,[ok,no]);PN.w.postMessage({id,words})})}
-// asks once before the large download. true when the model is ready
-async function punctGet(){if(!punctSaved()&&!await dialog({title:'Correct the punctuation',text:'The first time, the page loads a punctuation reader of about 60 MB. Use Wi-Fi. After that it stays on this device, works offline, and your text is not sent anywhere.',ok:'Load it'}))return false;
-  const slow=setTimeout(()=>toast('Getting the punctuation reader ready...'),400);try{await punctStart(mb=>{if(PN.wait.size===0&&mb>1)toast('Getting the punctuation reader ready... '+Math.round(mb)+' MB')});clearTimeout(slow);if(!$('#toast').hidden&&/^Getting the punct/.test($('#toast').textContent))$('#toast').hidden=true;return true}catch{clearTimeout(slow);toast('The punctuation reader did not load. Check the connection.');return false}}
+// ---- spelling and grammar: a second worker of the same kind (fix.worker.js)
+const FN={w:null,ok:null,n:0,wait:new Map};
+function fixSaved(){return pstore('qb-fix-in')==='1'}
+function fixOn(){return punctOn()&&fixSaved()}
+function fixStart(tell){FN.tell=tell||FN.tell;if(FN.ok)return FN.ok;return FN.ok=new Promise((ok,no)=>{const bad=m=>{console.error(m);FN.w?.terminate();FN.w=FN.ok=null;for(const x of FN.wait.values())x[1](Error('fix'));FN.wait.clear();no(Error('fix'))};
+    try{FN.w=new Worker('fix.worker.js',{type:'module'})}catch(e){return bad(e)}FN.w.onerror=e=>bad(e.message||'worker');
+    FN.w.onmessage=({data:d})=>{if(d.mb!=null)return FN.tell?.(d.mb);if(d.ready){fixTeach();pstore('qb-fix-in','1');return ok()}if(d.fail)return bad(d.fail);const x=FN.wait.get(d.id);FN.wait.delete(d.id);if(x)d.error?x[1](Error(d.error)):x[0](d.p)}})}
+// the words of this person's saved passages, papers and word bank are never spelling mistakes. A draft can hold mistakes, so it does not count
+function fixTeach(){if(FN.w)try{FN.w.postMessage({own:handWords(false)})}catch(e){console.error(e)}}
+async function fixAsk(job){await fixStart();const id=++FN.n;return new Promise((ok,no)=>{FN.wait.set(id,[ok,no]);FN.w.postMessage({id,...job})})}
+// asks once before the large download. true when the readers are ready
+async function punctGet(){const need=(punctSaved()?0:60)+(fixSaved()?0:65);if(need&&!await dialog({title:'Correct my writing',text:'The page corrects spelling, grammar and punctuation. The first time, it loads small language readers of about '+need+' MB. Use Wi-Fi. After that they stay on this device, work offline, and your text is not sent anywhere.',ok:'Load them'}))return false;
+  const mb=[0,0],say=()=>{if(PN.wait.size+FN.wait.size===0&&mb[0]+mb[1]>1)toast('Getting ready to correct... '+Math.round(mb[0]+mb[1])+' MB')},slow=setTimeout(()=>toast('Getting ready to correct...'),400);
+  try{await Promise.all([punctStart(n=>{mb[0]=n;say()}),fixStart(n=>{mb[1]=n;say()})]);clearTimeout(slow);if(!$('#toast').hidden&&/^Getting ready to/.test($('#toast').textContent))$('#toast').hidden=true;return true}catch{clearTimeout(slow);toast('The readers did not load. Check the connection.');return false}}
