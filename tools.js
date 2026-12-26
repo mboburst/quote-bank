@@ -28,23 +28,62 @@ async function cutOut(x0,y0,x1,y1){const q=at((x0+x1)/2,(y0+y1)/2);if(!q)return 
 $('#snip').onclick=startSnip;
 
 // ---- read aloud with the voice of the device
-const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);let saying=0;
-const voice=()=>{const v=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang));return v.find(x=>/en[-_]GB/i.test(x.lang)&&x.localService)||v.find(x=>x.localService)||v[0]||null};
-const say=(t,rate=.95,us)=>new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=us&&speechSynthesis.getVoices().find(x=>/en[-_]US/i.test(x.lang))||voice();u.lang=v?.lang||'en-GB';if(v)u.voice=v;u.rate=rate;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
+const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);let saying=0,reading=false;
+// the voice, speed and tone are kept on this device, because every device has its own voices
+const VO=(()=>{const d={v:'',rate:1,pitch:1};try{const o=JSON.parse(localStorage.getItem('qb-voice'))||{};if(typeof o.v==='string')d.v=o.v;for(const k of['rate','pitch'])if(o[k]>=.5&&o[k]<=2)d[k]=+o[k]}catch{}return d})();
+let redo1=false;
+const voKey=v=>v.voiceURI+'|'+v.lang,voices=()=>canSay?[...new Map(speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang)).map(v=>[voKey(v),v])).values()]:[];
+const setVo=(o,again=true)=>{Object.assign(VO,o);try{localStorage.setItem('qb-voice',JSON.stringify(VO))}catch{}drawRate();if(again&&reading){redo1=true;speechSynthesis.cancel()}};
+const voice=us=>{const v=voices(),mine=v.find(x=>voKey(x)===VO.v);return mine||us&&v.find(x=>/en[-_]US/i.test(x.lang))||v.find(x=>/en[-_]GB/i.test(x.lang)&&x.localService)||v.find(x=>x.localService)||v[0]||null};
+const say=(t,rate=VO.rate,us)=>new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=voice(us);u.lang=(v?.lang||'en-GB').replace('_','-');if(v)u.voice=v;u.rate=rate;u.pitch=VO.pitch;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
+const SPEEDS=[.7,.85,1,1.2,1.5,1.8,2],speedName=r=>(+r.toFixed(2))+'×';
+function drawRate(){const b=$('#rate');b.hidden=!reading;b.textContent=speedName(VO.rate);b.setAttribute('aria-label','Reading speed '+speedName(VO.rate)+'. Tap for the next one')}
+const voLabel=v=>{let r='';try{r=new Intl.DisplayNames('en',{type:'region'}).of((v.lang.split(/[-_]/)[1]||'').toUpperCase())}catch{}const n=v.name.replace(/^Microsoft /,'').replace(/ Online \(Natural\)/,'').replace(/ - English.*$/,'').trim();return[r||v.lang,n+(v.localService?'':', needs internet')]};
+function drawVoice(){const box=$('#voicebox');if(!canSay)return fill(box);if(box.contains(document.activeElement)&&box.querySelector('select')?.options.length>1)return;
+  const l=voices(),by=new Map;for(const v of l){const[r,n]=voLabel(v);if(!by.has(r))by.set(r,[]);const g=by.get(r),same=g.filter(x=>x[2]===n).length;g.push([voKey(v),n+(same?' '+(same+1):''),n])}
+  const try1=()=>{stopSaying();speechSynthesis.cancel();say('Trade costs remain high in landlocked countries. This is how your papers will sound.').then(r=>{if(r===false)toast('This voice does not work on this device. Choose another one.')})};
+  const range=(id,label,k,min,max,show)=>{const o=h('output',{},show(VO[k]));return h('label',{class:'field vo'},h('span',{},label,' ',o),h('input',{id,type:'range',min,max,step:.05,value:VO[k],oninput(e){o.textContent=show(+e.target.value)},onchange(e){setVo({[k]:+e.target.value});if(!reading)try1()}}))};
+  fill(box,h('h2',{},'Reading aloud'),h('p',{class:'hint'},'For the Listen buttons. Kept on this device, because each device has its own voices.'),
+    l.length?h('label',{class:'field'},'Voice',h('select',{id:'vo-v',onchange(e){setVo({v:e.target.value});if(!reading)try1()}},h('option',{value:''},'Automatic'),[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([r,g])=>h('optgroup',{label:r},g.map(([k,n])=>h('option',{value:k,selected:k===VO.v},n)))))):h('p',{},'This device shows no English voice to the page. Add one in the text-to-speech settings of the device, then open this page again.'),
+    range('vo-r','Speed','rate',.5,2,speedName),range('vo-p','Tone','pitch',.5,1.5,p=>p<.9?'lower':p>1.1?'higher':'normal'),
+    h('div',{class:'bar left'},h('button',{class:'main',onclick:try1},'Try it'),h('button',{class:'quiet',onclick(){setVo({v:'',rate:1,pitch:1});document.activeElement?.blur();drawVoice()}},'Back to normal')),
+    l.some(v=>!v.localService)&&h('p',{class:'hint'},'A voice that needs internet sends the text to the company that makes it.'))}
+if(canSay)speechSynthesis.addEventListener?.('voiceschanged',()=>{if(!$('#v-backup').hidden)drawVoice()});
+$('#rate').onclick=()=>{const n=SPEEDS.find(x=>x>VO.rate+.01)||SPEEDS[0];setVo({rate:n});if(vis('backup'))drawVoice()};
+
 // how a word sounds: American English, from the CMU dictionary
 let PR=null;
 async function soundOf(word){if(!PR){PR=lib('dict/pron.js').then(()=>{const m=new Map;for(const l of window.PRON.split('\n')){const i=l.indexOf(' ');m.set(l.slice(0,i),l.slice(i+1))}window.PRON=null;return m}).catch(()=>{PR=null;return new Map})}const m=await PR,l=word.toLowerCase().replace(/[’]/g,"'").split(/[\s-]+/).filter(Boolean),o=l.map(w=>m.get(w));return l.length&&l.length<6&&o.every(Boolean)?'/'+o.join(' ')+'/':''}
 function sayBits(word){if(!word)return null;const s=h('span',{class:'ipa'});soundOf(word).then(t=>s.textContent=t);return h('span',{class:'snd'},s,canSay&&h('button',{type:'button',class:'quiet say','aria-label':'Listen to '+word,onclick(e){e.stopPropagation();sayWord(word)}},'Listen'))}
-function sayWord(w){if(!canSay)return;stopSaying();speechSynthesis.cancel();say(w,.85,true).then(r=>{if(r===false)toast('This device has no English voice.')})}
-function stopSaying(){saying++;if(canSay)speechSynthesis.cancel();const b=$('#listen');b.textContent='Listen';b.setAttribute('aria-pressed','false')}
+function sayWord(w){if(!canSay)return;stopSaying();speechSynthesis.cancel();say(w,Math.min(1,VO.rate)*.9,true).then(r=>{if(r===false)toast('This device has no English voice.')})}
+function stopSaying(){saying++;reading=false;noNow();if(canSay)speechSynthesis.cancel();const b=$('#listen');b.textContent='Listen';b.setAttribute('aria-pressed','false');drawRate()}
 // short pieces, because browsers stop after about 15 seconds of one text
 const pieces=t=>(t.match(/[^.!?;]+[.!?;]*\s*/g)||[t]).flatMap(s=>s.length<220?[s]:s.match(/.{1,200}(?:\s|$)/g)||[s]).filter(s=>/\p{L}/u.test(s));
-async function readAloud(){if(saying%2){return stopSaying()}if(!R.doc)return toast('Open a paper first.');const text=picked?tidy(picked.range.toString()):'';stopSaying();const n=saying=saying%2?saying:saying+1,doc=R.doc,b=$('#listen');b.textContent='Stop reading';b.setAttribute('aria-pressed','true');const on=()=>saying===n&&R.doc===doc;
-  const read=async t=>{for(const s of pieces(t)){if(!on())return false;const r=await say(s);if(r===false){toast('This device has no English voice.');return false}if(r===null)return false}return on()};
-  if(text){await read(text)}else{const c0=R.cur,e=R.pages[c0-1].e,from=Math.max(0,(box.scrollTop-e.offsetTop)/e.offsetHeight);let tail='';
-    for(let p=c0;p<=doc.numPages&&on();p++){const l=(await pageLines(p,doc).catch(()=>[])).filter(x=>(p!==c0||x.y>=from-.01)&&x.y>.045&&x.y<.95&&!/^\d+$/.test(x.t)),end=l.findIndex(x=>REFHEAD.test(x.t)),t=paste([tail,...(end<0?l:l.slice(0,end)).map(x=>x.t)].filter(Boolean)),cut=end<0&&p<doc.numPages?Math.max(t.lastIndexOf('. '),t.lastIndexOf('? '))+1:t.length;tail=t.slice(cut||t.length).trim();
-      if(p!==c0&&on())toPage(p);if(t&&!await read(t.slice(0,cut||t.length)))break;if(end>=0)break}}
+// where a word on the page stands in the text: page, line and letter
+const onWord=(r,x,y)=>!!r.toString().trim()&&[...r.getClientRects()].some(b=>x>b.left-6&&x<b.right+6&&y>b.top-5&&y<b.bottom+5);
+async function spotAt(cx,cy){const q=at(cx,cy),c=q&&caret(cx,cy);if(!c)return null;const r=snap(c,c),w=r.toString().trim();if(!onWord(r,cx,cy))return null;
+  const l=await pageLines(q.n),after=r.startContainer.data.slice(r.startOffset).replace(/\s+/g,' ').trim().slice(0,24),pw=q.p.w,ph=q.p.h;let best=null,d=1e9;
+  l.forEach((x,i)=>{const px=q.x*pw;if(px<x.x-6||px>x.x+x.w+6)return;const e=Math.abs((q.y-x.y)*ph-x.z*.6);if(e<d&&x.t.includes(w)){d=e;best=i}});if(best===null||d>l[best].z*1.6)return null;
+  const x=l[best],guess=(q.x*pw-x.x)/Math.max(1,x.w)*x.t.length;let k=-1,g=1e9;for(const key of[after,w]){for(let z=x.t.indexOf(key);z>=0;z=x.t.indexOf(key,z+1))if(Math.abs(z-guess)<g){g=Math.abs(z-guess);k=z}if(k>=0)break}return{p:q.n,i:best,k:Math.max(0,k)}}
+const noNow=()=>$$('.now').forEach(e=>e.replaceWith());
+// a light mark on the lines being read. The page follows only while you are looking at that place
+function markNow(ls){const seen=$('.now'),b=box.getBoundingClientRect(),s=seen?.getBoundingClientRect(),was=!s||(s.bottom>b.top&&s.top<b.bottom);noNow();if(!ls.length)return;
+  for(const x of ls){const p=R.pages[x.p-1];p?.e.append(h('i',{class:'now',style:`left:${(x.x-3)/p.w*100}%;top:${x.y*100-.1}%;width:${(x.w+6)/p.w*100}%;height:${x.z*1.3/p.h*100}%`}))}
+  const p=R.pages[ls[0].p-1]?.e;if(p&&was){const y=p.offsetTop+ls[0].y*p.offsetHeight-box.scrollTop;if(y<0||y>box.clientHeight-60)toPage(ls[0].p,ls[0].y)}}
+async function readFrom(spot,only){stopSaying();const n=++saying,doc=R.doc,b=$('#listen');reading=true;b.textContent='Stop reading';b.setAttribute('aria-pressed','true');drawRate();const on=()=>saying===n&&R.doc===doc;
+  const read=async(t,m=[])=>{let pos=0;for(const s of pieces(t)){if(!on())return false;const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;if(m.length)markNow(m.filter(([o],i)=>o<z&&(m[i+1]?.[0]??1e9)>a).map(q=>q[1]));let r;do{redo1=false;r=await say(s)}while(r===null&&redo1&&on());if(r===false){toast('This device has no English voice.');return false}if(r===null)return false}return on()};
+  if(only)await read(only);else{const c0=spot?spot.p:R.cur,e=R.pages[c0-1].e,from=Math.max(0,(box.scrollTop-e.offsetTop)/e.offsetHeight);let tail='';
+    for(let p=c0;p<=doc.numPages&&on();p++){let l=(await pageLines(p,doc).catch(()=>[])).map((x,i)=>({...x,i}));if(!on())break;const first=x=>spot&&p===c0&&x.i===spot.i;
+      if(spot&&p===c0){l=l.filter(x=>x.i>=spot.i);if(l[0])l[0].t=l[0].t.slice(spot.k)}else l=l.filter(x=>p!==c0||x.y>=from-.01);
+      l=l.filter(x=>first(x)||x.y>.045&&x.y<.95&&!/^\d+$/.test(x.t));
+      const end=l.findIndex(x=>REFHEAD.test(x.t)),m=[];let t=tail;for(const x of end<0?l:l.slice(0,end)){if(/\p{L}[-\u00ad]$/u.test(t)&&/^\p{Ll}/u.test(x.t))t=t.slice(0,-1);else if(t)t+=' ';m.push([t.length,x]);t+=x.t}
+      const cut=end<0&&p<doc.numPages?Math.max(t.lastIndexOf('. '),t.lastIndexOf('? '))+1:t.length;tail=t.slice(cut||t.length).trim();if(t&&!await read(t.slice(0,cut||t.length),m))break;if(end>=0)break}}
   if(saying===n)stopSaying()}
+let toldTap=false;
+async function readAloud(){if(reading)return stopSaying();if(!R.doc)return toast('Open a paper first.');const t=picked?tidy(picked.range.toString()):'';if(t.split(' ').length>3)return readFrom(null,t);
+  let spot=null;if(t){const r=picked.range.getClientRects()[0];spot=r&&await spotAt(r.left+2,r.top+r.height/2);getSelection().empty();hideSel()}if(!toldTap){toldTap=true;toast('Tap any word to listen from there.')}readFrom(spot)}
+// while it reads, a tap on a word goes on from that word
+function tapRead(x,y){if(!reading)return false;const c=caret(x,y);if(!c||!onWord(snap(c,c),x,y))return false;spotAt(x,y).then(s=>{if(s&&reading)readFrom(s)});return true}
 $('#listen').hidden=!canSay;$('#listen').onpointerdown=e=>e.preventDefault();$('#listen').onclick=readAloud;if(canSay)addEventListener('pagehide',()=>speechSynthesis.cancel());
 
 // ---- go to a page

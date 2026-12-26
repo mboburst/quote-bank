@@ -15,7 +15,7 @@
 <header>
   <h1>Quote bank</h1>
   <nav id="nav" aria-label="Sections">
-    <a href="#passages">Passages</a><a href="#reader">Reader</a><a href="#search">Search</a><a href="#writing">Writing</a><a href="#categories">Categories</a><a href="#words">Words</a><a href="#library">Library</a><a href="#backup">Backup</a>
+    <a href="#passages">Passages</a><a href="#reader">Reader</a><a href="#search">Search</a><a href="#writing">Writing</a><a href="#categories">Categories</a><a href="#words">Words</a><a href="#library">Library</a><a href="#backup">Settings</a>
   </nav>
   <div id="hbtns"><button id="barbtn" class="quiet" title="Command bar: Ctrl K">Jump to</button><button id="splitbtn" class="quiet" aria-pressed="false">Split screen</button><button id="cream" class="quiet" aria-pressed="true">Cream</button></div>
 </header>
@@ -44,12 +44,13 @@
       <div id="tools" role="toolbar" aria-label="Pen tools"></div>
       <div id="ropts"><button id="rpage" class="quiet" title="Go to a page"></button><button id="zout" class="ico" aria-label="Zoom out">−</button><button id="zin" class="ico" aria-label="Zoom in">+</button>
       <select id="rmode" aria-label="Page colour"><option value="sepia">Cream</option><option value="paper">White</option><option value="night">Night</option></select>
-      <button id="marks" class="quiet">Highlights</button><button id="parts" class="quiet">Contents</button><button id="findbtn" class="quiet">Find</button><button id="snip" class="quiet" aria-pressed="false">Picture</button><button id="listen" class="quiet" aria-pressed="false">Listen</button><button id="relbtn" class="quiet" hidden>Related papers</button><button id="finger" class="quiet" aria-pressed="false">Use finger</button><button id="full" class="quiet" aria-pressed="false">Full page</button></div>
+      <button id="marks" class="quiet">Highlights</button><button id="parts" class="quiet">Contents</button><button id="findbtn" class="quiet">Find</button><button id="snip" class="quiet" aria-pressed="false">Picture</button><button id="listen" class="quiet" aria-pressed="false">Listen</button><button id="rate" class="quiet" title="Reading speed" hidden></button><button id="relbtn" class="quiet" hidden>Related papers</button><button id="finger" class="quiet" aria-pressed="false">Use finger</button><button id="full" class="quiet" aria-pressed="false">Full page</button><button id="maxi" class="quiet" title="Only the paper, nothing else">Maximize</button></div>
     </div>
     <div id="rwrap">
       <div id="pages" tabindex="0" aria-label="PDF pages"><div id="rempty"></div></div>
       <aside id="side"><button id="sideclose" class="quiet">Close</button><div id="marklist"></div><div id="cap-reader"></div></aside>
     </div>
+    <button id="unmax" hidden>Exit</button>
     <div id="selbar" hidden><button data-a="save" class="main">Save passage</button><button data-a="word">Look up</button></div>
     <div id="inkbar" hidden></div>
     <div id="markbar" hidden></div>
@@ -94,6 +95,8 @@
   </section>
 
   <section id="v-backup" class="view pad" hidden>
+    <h2>Settings</h2>
+    <div id="voicebox"></div>
     <h2>Backup</h2>
     <p id="where"></p>
     <div class="bar left"><button id="bk" class="main">Save a backup file</button><label class="btn">Restore from a file<input id="rs" type="file" accept=".json" hidden></label></div>

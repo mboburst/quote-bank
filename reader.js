@@ -2,7 +2,7 @@
 // PDF reader. Pen highlights at once, fingers scroll, mouse and long-press use normal selection.
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';
 const R={doc:null,ref:null,pages:[],zoom:1,name:'',token:0,obs:null,cur:1};
-const box=$('#pages');
+const box=$('#pages'),isMax=()=>document.body.classList.contains('max');
 
 // a copy of each PDF in this browser, so a paper opens at once and works if the stored copy cannot be fetched
 const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('quote-bank',1);q.onupgradeneeded=()=>q.result.createObjectStore('pdf');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
@@ -56,8 +56,8 @@ async function show(doc,ref,name){R.token++;hideBubble();endInk();closeMarks();f
   const p1=await doc.getPage(1),v=p1.getViewport({scale:1});
   for(let i=1;i<=doc.numPages;i++){const e=h('div',{class:'page','data-p':i});R.pages.push({e,w:v.width,h:v.height});box.append(e)}
   layout();R.obs=new IntersectionObserver(es=>es.forEach(x=>{const p=R.pages[x.target.dataset.p-1];if(!p)return;p.near=x.isIntersecting;p.near?paintPage(+x.target.dataset.p):clearPage(p)}),{root:box,rootMargin:'900px 0px'});R.pages.forEach(p=>R.obs.observe(p.e));drawReaderBar()}
-const fit=()=>Math.max(.2,(box.clientWidth-(box.clientWidth<900?0:28))/(R.pages[0]?.w||600));
-function layout(){const s=Math.min(fit(),1.7)*R.zoom;R.scale=s;for(const p of R.pages)size(p)}
+const fit=()=>Math.max(.2,(box.clientWidth-(box.clientWidth<900||isMax()?0:28))/(R.pages[0]?.w||600));
+function layout(){const s=Math.min(fit(),isMax()?2.8:1.7)*R.zoom;R.scale=s;for(const p of R.pages)size(p)}
 function size(p){p.e.style.width=p.w*R.scale+'px';p.e.style.height=p.h*R.scale+'px';p.e.style.setProperty('--scale-factor',R.scale)}
 function clearPage(p){p.task?.cancel();p.task=null;p.done=0;if(p.cv){p.cv.width=p.cv.height=0}p.e.replaceChildren();p.cv=p.tl=p.hl=p.ink=p.hsig=p.isig=null;p.lines=[]}
 async function paintPage(n){const p=R.pages[n-1],tok=R.token,sc=R.scale;if(!p||p.done===sc||p.busy)return;p.busy=true;

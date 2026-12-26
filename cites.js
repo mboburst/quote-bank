@@ -4,7 +4,7 @@ const Lu='\\p{Lu}[\\p{L}\'’\\-]+',Fam='(?:(?:[Vv]an|[Vv]on|[Dd]er|[Dd]en|[Dd]e
 const DOCS=new WeakMap,docK=d=>{let k=DOCS.get(d);if(!k)DOCS.set(d,k={m:new Map});return k};
 async function pageLines(n,doc=R.doc){const m=docK(doc).m;if(m.has(n))return m.get(n);const pg=await doc.getPage(n),v=pg.getViewport({scale:1}),tc=await pg.getTextContent(),out=[];let l=null;
   for(const i of tc.items){const x=i.transform[4],y=i.transform[5],z=Math.abs(i.transform[3])||i.height||10;if(l&&(Math.abs(y-l.y0)>l.z*.65||x<l.end-l.z*2||x-l.end>l.z*3)){out.push(l);l=null}if(!i.str&&!l)continue;if(!l)l={t:'',x,y0:y,z,p:n,end:x};if(i.str.trim()&&z>l.z)l.z=z;l.t+=(l.t&&x-l.end>z*.15&&!/\s$/.test(l.t)?' ':'')+i.str;if(i.str)l.end=x+i.width;if(i.hasEOL){out.push(l);l=null}}
-  if(l)out.push(l);const list=out.filter(x=>x.t.trim()).map(x=>({t:x.t.replace(/\s+/g,' ').trim(),x:x.x,z:x.z,p:n,y:Math.min(1,Math.max(0,(v.height-x.y0-x.z)/v.height))}));m.set(n,list);return list}
+  if(l)out.push(l);const list=out.filter(x=>x.t.trim()).map(x=>({t:x.t.replace(/\s+/g,' ').trim(),x:x.x,w:x.end-x.x,z:x.z,p:n,y:Math.min(1,Math.max(0,(v.height-x.y0-x.z)/v.height))}));m.set(n,list);return list}
 
 // ---- the reference list at the end of the paper, cut into entries
 const REFHEAD=/^(\d+\.?\s*)?(references?( list)?|bibliography|literature( cited)?|works cited|list of references|bibliografia|literatura|список литературы|adabiyotlar.*)\s*:?$/i;

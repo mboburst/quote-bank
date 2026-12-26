@@ -7,7 +7,7 @@ No build step and no server. Open the site, or serve this folder with any static
 ## What it does
 
 - **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
-- **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device, underline, and go to a page.
+- **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
 - **Handwriting to text.** In a draft, press Handwrite and write with a pen. On the website a small model (TrOCR small, Microsoft, MIT licence, about 95 MB, loaded once from Hugging Face and jsDelivr) reads it on your device. Inside Claude, Claude reads it.
 - **Hold to select.** With the pen on, hold it still on a word to select it, and move on to select more.
 - **Pronunciation.** American English in IPA from the CMU Pronouncing Dictionary, and a Listen button that uses the voice of your device.
@@ -26,10 +26,10 @@ No build step and no server. Open the site, or serve this folder with any static
 
 Everything is saved in your own browser. Nothing you save is part of this repository.
 
-- **Backup and settings** saves and restores a backup file.
+- **Settings** has the voice, speed and tone for reading aloud, and saves and restores a backup file.
 - **Zotero:** paste your own key once. References update each time you open the page, and new papers can be added to Zotero if the key allows writing.
 - **OpenAlex:** paste a free key for search and suggestions. The journal finder sends the title words, a few key words and the DOIs you cite. When you open a paper, its DOI or title is sent to OpenAlex to find related papers.
-- **Claude:** optional, with your own API key. The page's own methods always answer first. Claude runs only when you press a button that names it, or to read your handwriting. It can be switched off under Backup.
+- **Claude:** optional, with your own API key. The page's own methods always answer first. Claude runs only when you press a button that names it, or to read your handwriting. It can be switched off under Settings.
 - **Sync:** optional, through a *private* GitHub repository of your own. The page refuses a public one.
 
 Keys stay in the browser where you typed them. They are not in backups or sync. The login code locks the screen; it does not encrypt the data.
@@ -38,6 +38,6 @@ Keys stay in the browser where you typed them. They are not in backups or sync. 
 
 OpenAlex, Zotero, Claude API, LanguageTool, dictionaryapi.dev and MyMemory (only for words that the built-in dictionary lacks), and the libraries PDF.js, KaTeX and ExcelJS from public CDNs. Each is contacted only when you use the feature that needs it. Fonts load from Google Fonts.
 
-The Q levels and H-index of journals (SCImago Journal Rank) and the points of the Polish Ministry come from the official files that you load yourself. Both lists have an Update button under Backup and in the Journals tab: download the newest official file and choose it there.
+The Q levels and H-index of journals (SCImago Journal Rank) and the points of the Polish Ministry come from the official files that you load yourself. Both lists have an Update button under Settings and in the Journals tab: download the newest official file and choose it there.
 
 The dictionary comes from Princeton WordNet and UzWordnet (CC BY-SA 4.0). See `dict/README.md`.
