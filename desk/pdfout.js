@@ -4,6 +4,7 @@ import { h, sanitize } from './util.js';
 import { grid } from './table.js';
 import { numberOf } from './textout.js';
 import { loadTex, texHtml } from './tex.js';
+import { PAPER, colours, corners } from './chart.js';
 
 const LIBS = ['https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js'];
 const PW = 595.28, PH = 841.89, M = 72, Z = 4, H = PH - 2 * M; // A4 in points, margins of 2.54 cm; the sheet is four times as large, so that nothing is rounded
@@ -35,7 +36,7 @@ function sheet(title, html, refs, o) {
 export async function buildPdf(title, html, refs, opt = {}) {
   const o = { size: 12, gap: 1.5, lines: false, author: '', ...opt };
   await Promise.all([...LIBS.map(u => window.QB.lib(u)), textFaces(), /class="math"/.test(html) ? loadTex() : 0]);
-  const { PDFDocument, rgb, PDFString, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, concatTransformationMatrix } = window.PDFLib, el = sheet(title, html, refs, o); document.body.append(el);
+  const { PDFDocument, rgb, PDFString, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, concatTransformationMatrix, degrees } = window.PDFLib, el = sheet(title, html, refs, o); document.body.append(el);
   try {
     await document.fonts.ready; await Promise.all([...el.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
     for (const t of el.querySelectorAll('table')) for (let s = .9; s > .45 && t.scrollWidth > el.clientWidth + 2; s -= .08) t.style.fontSize = s + 'em';
@@ -61,6 +62,7 @@ export async function buildPdf(title, html, refs, opt = {}) {
             if (cur) put(cur.s, { left: cur.b.left, top: cur.b.top, bottom: cur.b.bottom, width: cur.r - cur.b.left }, st, fn);
           } continue;
         }
+        if (n.tagName === 'QB-CHART') { const b = n.getBoundingClientRect(); if (b.width && n.now) out.push({ k: 'c', d: n.now, bw: n.spec.bw, x: X(b.left), w: b.width / Z, top: Y(b.top), bot: Y(b.bottom) }); continue; }
         if (n.tagName === 'IMG') { const b = n.getBoundingClientRect(); if (b.width) out.push({ k: 'i', el: n, x: X(b.left), w: b.width / Z, top: Y(b.top), bot: Y(b.bottom) }); continue; }
         if (n.tagName === 'svg') { const b = n.getBoundingClientRect(), c = n.parentElement.closest('.hide-tail, .halfarrow-left, .halfarrow-right, .brace-left, .brace-center, .brace-right')?.getBoundingClientRect() || b; if (b.height) out.push({ k: 's', el: n, b, c: { l: X(Math.max(b.left, c.left)), r: X(Math.min(b.right, c.right)), t: Y(b.top), b: Y(b.bottom) }, top: Y(b.top), bot: Y(b.bottom) }); continue; }
         if (/^(TD|TH|SPAN)$/.test(n.tagName)) { const c = getComputedStyle(n), b = n.getBoundingClientRect(), line = (side, x1, y1, x2, y2) => { const v = parseFloat(c[`border${side}Width`]); if (v > 0 && c[`border${side}Style`] !== 'none') out.push({ k: 'l', x1: X(x1), y1: Y(y1), x2: X(x2), y2: Y(y2), t: v / Z, top: Y(Math.min(y1, y2)), bot: Y(Math.max(y1, y2)) }); }, cell = n.tagName !== 'SPAN', q = s => cell ? 0 : parseFloat(c[`border${s}Width`]) / 2; if (c.visibility === 'hidden') continue;
@@ -98,8 +100,19 @@ export async function buildPdf(title, html, refs, opt = {}) {
       const ln = y => pg.drawLine({ start: { x: M + it.x, y: PH - y - dy }, end: { x: M + it.x + it.w, y: PH - y - dy }, thickness: it.st.size * .05, color: black }); if (it.st.u) ln(it.y + it.st.size * .12); if (it.st.s) ln(it.y - it.st.size * .25);
       if (it.st.a) { const a = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [M + it.x, PH - it.bot - dy, M + it.x + it.w, PH - it.top - dy], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(it.st.a) } })); pg.node.addAnnot(a); }
     };
+    const chart = async (pg, it, dy) => {
+      const k = it.w / it.d.W, C = Object.fromEntries(Object.entries({ ...PAPER, ...colours(it.bw) }).map(([n, c]) => [n, rgb(...[1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255))])), ox = M + it.x, oy = PH - it.top - dy, path = (l, shut) => l.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('') + (shut ? 'Z' : '');
+      for (const q of it.d.list) {
+        if (q.k === 'l') pg.drawSvgPath(path(q.pts), { x: ox, y: oy, scale: k, borderColor: C[q.c], borderWidth: q.w, ...(q.dash?.length ? { borderDashArray: q.dash.map(v => v * k) } : {}) });
+        else if (q.k === 'p') pg.drawSvgPath(path(q.pts, true), { x: ox, y: oy, scale: k, color: C[q.c], ...(q.cut || q.edge ? { borderColor: q.cut ? C.bg : C.ink, borderWidth: q.cut ? 1.2 : .5 } : {}) });
+        else if (q.k === 'm') { const line = q.ring ? { borderColor: q.edge ? C.ink : C.bg, borderWidth: .6 * k } : {}; q.f === 'o' ? pg.drawCircle({ x: ox + q.x * k, y: oy - q.y * k, size: q.r * k, color: C[q.c], ...line }) : pg.drawSvgPath(path(corners(q.f, q.x, q.y, q.r), true), { x: ox, y: oy, scale: k, color: C[q.c], ...line }); }
+        else { const z = q.z * k, runs = []; for (const ch of q.s) { let f = null; for (const n of ['text', 'sign', 'KaTeX_Main-Regular']) if (await has(n, ch)) { f = n; break; } const n = f || 'text'; runs.at(-1)?.f === n ? runs.at(-1).s += f ? ch : '?' : runs.push({ f: n, s: f ? ch : '?' }); }
+          let w = 0; for (const r of runs) { r.pdf = (await font(r.f)).pdf; r.w = r.pdf.widthOfTextAtSize(r.s, z); w += r.w; } const a = q.rot * Math.PI / 180; let s = q.a === 'm' ? -w / 2 : q.a === 'e' ? -w : 0; for (const r of runs) { pg.drawText(r.s, { x: ox + q.x * k + s * Math.cos(a), y: oy - q.y * k + s * Math.sin(a), size: z, font: r.pdf, color: C[q.c], rotate: degrees(q.rot) }); s += r.w; } }
+      }
+    };
     const paint = async (pg, items, dy) => { for (const it of items) {
       if (it.k === 't') await word(pg, it, dy);
+      else if (it.k === 'c') await chart(pg, it, dy);
       else if (it.k === 'l') pg.drawLine({ start: { x: M + it.x1, y: PH - it.y1 - dy }, end: { x: M + it.x2, y: PH - it.y2 - dy }, thickness: it.t, color: black });
       else if (it.k === 'i') { const src = it.el.src; if (!pics.has(src)) { let s = src; if (!/^data:image\/(png|jpeg)/.test(s)) { const c = document.createElement('canvas'); c.width = it.el.naturalWidth; c.height = it.el.naturalHeight; c.getContext('2d').drawImage(it.el, 0, 0); s = c.toDataURL('image/png'); } const b = Uint8Array.from(atob(s.split(',')[1]), c => c.charCodeAt(0)); pics.set(src, await (/^data:image\/png/.test(s) ? doc.embedPng(b) : doc.embedJpg(b)).catch(() => null)); } const im = pics.get(src); if (im) pg.drawImage(im, { x: M + it.x, y: PH - it.bot - dy, width: it.w, height: it.bot - it.top }); }
       else { const vb = it.el.viewBox.baseVal, sy = vb.height ? it.b.height / Z / vb.height : 1 / Z, slice = /slice/.test(it.el.getAttribute('preserveAspectRatio') || ''), sx = !vb.width || slice ? sy : it.b.width / Z / vb.width, right = /xMax/.test(it.el.getAttribute('preserveAspectRatio') || ''), mid = /xMid/.test(it.el.getAttribute('preserveAspectRatio') || ''), room = it.b.width / Z - vb.width * sx, x0 = M + X(it.b.left) + (slice ? right ? room : mid ? room / 2 : 0 : 0);

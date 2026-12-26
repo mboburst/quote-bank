@@ -5,6 +5,7 @@ import { sanitize } from './util.js';
 import { omml } from './tex.js';
 import { grid } from './table.js';
 import { numberOf } from './textout.js';
+import { png, spoken } from './chart.js';
 
 const x = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const run = (t, f = {}) => t ? `<w:r>${f.b || f.i || f.s || f.u || f.va || f.link ? `<w:rPr>${f.b ? '<w:b/>' : ''}${f.i ? '<w:i/>' : ''}${f.s ? '<w:strike/>' : ''}${f.link ? '<w:color w:val="0B7285"/>' : ''}${f.link || f.u ? '<w:u w:val="single"/>' : ''}${f.va ? `<w:vertAlign w:val="${f.va}"/>` : ''}</w:rPr>` : ''}${t.split('\n').map(l => `<w:t xml:space="preserve">${x(l)}</w:t>`).join('<w:br/>')}</w:r>` : '';
@@ -42,7 +43,7 @@ export function buildDocx(title, html) {
     const m = im.src.match(/^data:image\/(png|jpeg|gif);base64,(.*)$/); if (!m) return ''; const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)), name = `image${media.length + 1}.${m[1]}`; media.push([`word/media/${name}`, bytes]);
     rels.push(`<Relationship Id="rL${rels.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${name}"/>`);
     let w = 600, h = 400; const v = new DataView(bytes.buffer); if (m[1] === 'png') { w = v.getUint32(16); h = v.getUint32(20); } else if (m[1] === 'jpeg') for (let i = 2; i < bytes.length - 9;) { if (bytes[i] !== 255) break; const mk = bytes[i + 1]; if (mk >= 0xC0 && mk <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(mk)) { h = v.getUint16(i + 5); w = v.getUint16(i + 7); break; } i += 2 + v.getUint16(i + 2); } const full = { s: 240, m: 420 }[im.dataset.w] || 600, k = Math.min(im.closest('figure') ? 9 : 1, full / w, 860 / h), cx = Math.round(w * k * 9525), cy = Math.round(h * k * 9525), id = media.length;
-    return `<w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rL${rels.length}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Picture ${id}"${im.alt ? ` descr="${x(im.alt)}"` : ''}/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rL${rels.length}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
   const p = (inner, style, extra = '') => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${extra}</w:pPr>${inner}</w:p>`;
   let orderedLists = 0;
@@ -67,6 +68,7 @@ export function buildDocx(title, html) {
     if (t === 'TABLE') return table(n);
     return content(inl(n), '', jc(n));
   };
+  for (const c of root.querySelectorAll('qb-chart')) { const sp = c.spec, im = document.createElement('img'); if (sp) { im.src = png(sp); im.alt = spoken(sp); } c.replaceWith(im); }
   let body = p(run(title), 'Title') + [...root.childNodes].map(block).join('');
   if (cited.size) { const l = [...cited.values()].sort((a, b) => sortKey(a).localeCompare(sortKey(b))), open = fld('begin') + `<w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL ${x('{"uncited":[],"omitted":[],"custom":[]}')} CSL_BIBLIOGRAPHY </w:instrText></w:r>` + fld('separate'); body += p(run('References'), 'Heading1') + l.map((r, i) => p((i ? '' : open) + apaParts(r, sfx[r.id]).map(q => run(q.t, q)).join('') + (i === l.length - 1 ? fld('end') : ''), 'Bibliography')).join(''); }
   const NS = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';

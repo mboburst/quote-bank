@@ -10,6 +10,7 @@ import { alias } from './store.js';
 import { ribbon, menu, numbers } from './ribbon.js';
 import { SYMBOLS, GROUPS } from './formulas.js';
 import { nav } from './boot.js';
+import { png, spoken } from './chart.js';
 import { SECTIONS, kindOfHeading, findMoves } from './structure.js';
 import { drawJournals } from './journals.js';
 const Q = window.QB;
@@ -206,7 +207,7 @@ export function docPage(root, id) {
   ed.addEventListener('input', () => { settle(ed); changed(); if (!pad && (PU.paras.size || FX.list.length)) { PU.paras.clear(); FX.list = []; tint(); } });
   ed.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && e.data === '@') { const s = getSelection(), b = s.anchorNode?.nodeType === 3 ? s.anchorNode.data[s.anchorOffset - 1] : ' '; if (!b || /[\s(\u00a0\u200b]/.test(b)) { e.preventDefault(); insertCite(); } } });
   ed.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 's') { e.preventDefault(); saveSoon.flush(); save(); } });
-  ed.addEventListener('paste', e => { e.preventDefault(); const html = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (bar.paste(html, t)) return; snap(); if (html) insertSpan(sanitize(html).innerHTML); else if (!putTex(t)) document.execCommand('insertText', false, t); refresh(); changed(); });
+  ed.addEventListener('paste', e => { e.preventDefault(); const html = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (bar.paste(html, t, e.clipboardData.files)) return; snap(); if (html) insertSpan(sanitize(html).innerHTML); else if (!putTex(t)) document.execCommand('insertText', false, t); refresh(); changed(); });
   ed.addEventListener('drop', e => e.preventDefault()); const onsel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) { if (document.activeElement === ed) secPick = null; keepCaret(); sourcesSoon(); bar.marks(); } }; document.addEventListener('selectionchange', onsel);
 
   /* suggestions */
@@ -408,7 +409,7 @@ export function docPage(root, id) {
       return [h('div.two', h('label', 'Space between lines', gap), h('label', 'Letter size', size)), h('label', 'Your name under the title', name), h('label.check', lines, ' Number the lines, as some journals ask'), msg, h('div.row.end', b)]; });
   }
   async function plain(kind) { save(); const m = await import('./textout.js'), refs = refList().map(p => p.textContent.trim()), t = kind === 'md' ? m.toMarkdown(title.value, clean(), refs) : m.toText(title.value, clean(), refs); if (await saveFile(`${slug(title.value)}.${kind}`, t) !== false) toast('Saved.'); }
-  async function copyAll() { const box = h('div', h('h1', title.value), [...sanitize(clean()).childNodes], refList().length > 0 && h('h2', 'References'), refList().map(p => h('p', p.textContent))); for (const m of box.querySelectorAll('.math')) m.removeAttribute('contenteditable'); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([box.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([box.textContent], { type: 'text/plain' }) })]); toast('Copied with its format. Paste it into Word or an email.'); } catch { toast('Copying is blocked here. Save it as Word instead.'); } }
+  async function copyAll() { const box = h('div', h('h1', title.value), [...sanitize(clean()).childNodes], refList().length > 0 && h('h2', 'References'), refList().map(p => h('p', p.textContent))); for (const c of box.querySelectorAll('qb-chart')) { const sp = c.spec; c.replaceWith(sp ? h('img', { src: png(sp), alt: spoken(sp), width: 600 }) : ''); } for (const m of box.querySelectorAll('.math')) m.removeAttribute('contenteditable'); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([box.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([box.textContent], { type: 'text/plain' }) })]); toast('Copied with its format. Paste it into Word or an email.'); } catch { toast('Copying is blocked here. Save it as Word instead.'); } }
   const moreMenu = close => [...(innerWidth < 480 ? [['tex', 'LaTeX', latex]] : []), ['copy', 'Copy the whole text', copyAll], ['text', 'Save as plain text', () => plain('txt')], ['text', 'Save as Markdown', () => plain('md')], ['twin', 'Make a second copy of this draft', async () => { save(); const { id: _, u: __, ...d } = doc, n = await put('docs', { ...d, title: d.title + ' (copy)', created: Date.now() }); nav('doc', n.id); toast('This is the copy now.'); }], ['trash', 'Delete this draft', async () => { if (await confirmBox('Delete this draft?', `"${doc.title}" will be removed. This cannot be undone.`, 'Delete draft', true)) { dead = true; await del('docs', id); nav('list'); } }]].map(([i, l, f]) => h('button.item', { type: 'button', onclick: () => { close(); f(); } }, icon(i), h('span', l)));
 
   /* reading aloud and dictation */

@@ -4,6 +4,7 @@ import { authors, year, who } from './refs.js';
 import { sanitize } from './util.js';
 import { zip } from './docxout.js';
 import { grid } from './table.js';
+import { tex as chartTex, chartEl } from './chart.js';
 
 const M = s => `\\ensuremath{${s}}`, GREEK = 'α alpha β beta γ gamma δ delta ε varepsilon ζ zeta η eta θ theta ι iota κ kappa λ lambda μ mu ν nu ξ xi π pi ρ rho σ sigma τ tau υ upsilon φ varphi χ chi ψ psi ω omega Γ Gamma Δ Delta Θ Theta Λ Lambda Ξ Xi Π Pi Σ Sigma Φ Phi Ψ Psi Ω Omega'.split(' ');
 const CH = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&': '\\&', '#': '\\#', '%': '\\%', _: '\\_', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '\u00a0': '~', '\u202f': '\\,', '\u2009': '\\,', '\u200b': '', '\u00ad': '\\-', '\u2011': '-', '\ufeff': '', '−': M('-'), '×': M('\\times'), '÷': M('\\div'), '±': M('\\pm'), '≤': M('\\leq'), '≥': M('\\geq'), '≠': M('\\neq'), '≈': M('\\approx'), '→': M('\\rightarrow'), '←': M('\\leftarrow'), '↔': M('\\leftrightarrow'), '⇒': M('\\Rightarrow'), '∑': M('\\sum'), '∏': M('\\prod'), '√': M('\\surd'), '∞': M('\\infty'), '∈': M('\\in'), '·': M('\\cdot'), '°': '\\textdegree{}', '€': '\\texteuro{}', '•': '\\textbullet{}', '…': '\\ldots{}', '²': '\\textsuperscript{2}', '³': '\\textsuperscript{3}', '¹': '\\textsuperscript{1}', 'µ': M('\\mu') };
@@ -14,8 +15,8 @@ const LANG = { 'en-GB': 'british', 'en-US': 'american', pl: 'polish', 'pl-PL': '
 
 /** Returns {tex, bib, images, odd}; odd lists characters that a standard LaTeX setup may not know. */
 export function buildLatex(title, html) {
-  const root = sanitize(html), cited = new Map(), images = [], odd = new Set(); let cyr = false, comments = 0, rowsp = false;
-  const esc = s => { s = s.normalize('NFC').replace(/[\u1d62-\u1d6a\u2090-\u209c\u2c7c]+/g, c => `\u0002${c.normalize('NFKD')}\u0003`).replace(/[\u02b0-\u02b8\u1d2c-\u1d61\u2071\u207f]+/g, c => `\u0001${c.normalize('NFKD')}\u0003`).replace(/[\\{}$&#%_~^\u00a0\u00ad\u00b0-\u00b9\u00d7\u00f7\u0370-\u03ff\u2009\u200b\u2011\u2022\u2026\u202f\u2070-\u209f\u20ac\u2190-\u22ff\ufeff]/g, c => { if (c in CH) return CH[c]; if (c.charCodeAt(0) > 0x2ff) odd.add(c); return c; }).replace(/[\u0400-\u04ff]+(?:[\s-]+[\u0400-\u04ff]+)*/g, c => { cyr = true; return `{\\fontencoding{T2A}\\selectfont ${c}}`; }).replace(/\u0002/g, '\\textsubscript{').replace(/\u0001/g, '\\textsuperscript{').replace(/\u0003/g, '}'); for (const c of s) if (c.codePointAt(0) > 0x24f && !/[\u0400-\u04ff\u2013\u2014\u2018-\u201e]/.test(c)) odd.add(c); return s; };
+  const root = sanitize(html), cited = new Map(), images = [], odd = new Set(); let cyr = false, comments = 0, rowsp = false, plots = false;
+  const esc = s => { s = s.normalize('NFC').replace(/\u02bb/g, '\u2018').replace(/\u02bc/g, '\u2019').replace(/[\u1d62-\u1d6a\u2090-\u209c\u2c7c]+/g, c => `\u0002${c.normalize('NFKD')}\u0003`).replace(/[\u02b0-\u02b8\u1d2c-\u1d61\u2071\u207f]+/g, c => `\u0001${c.normalize('NFKD')}\u0003`).replace(/[\\{}$&#%_~^\u00a0\u00ad\u00b0-\u00b9\u00d7\u00f7\u0370-\u03ff\u2009\u200b\u2011\u2022\u2026\u202f\u2070-\u209f\u20ac\u2190-\u22ff\ufeff]/g, c => { if (c in CH) return CH[c]; if (c.charCodeAt(0) > 0x2ff) odd.add(c); return c; }).replace(/[\u0400-\u04ff]+(?:[\s-]+[\u0400-\u04ff]+)*/g, c => { cyr = true; return `{\\fontencoding{T2A}\\selectfont ${c}}`; }).replace(/\u0002/g, '\\textsubscript{').replace(/\u0001/g, '\\textsuperscript{').replace(/\u0003/g, '}'); for (const c of s) if (c.codePointAt(0) > 0x24f && !/[\u0400-\u04ff\u2013\u2014\u2018-\u201e]/.test(c)) odd.add(c); return s; };
   const url = u => u.replace(/[%#&{}\\]/g, c => '\\' + c).replace(/~/g, '\\string~');
 
   /* keys such as Balassa1965Trade */
@@ -27,11 +28,12 @@ export function buildLatex(title, html) {
   const inl = n => [...n.childNodes].map(c => {
     if (c.nodeType === 3) return esc(c.data.replace(/\s*\n\s*/g, ' ')); const t = c.tagName;
     if (c.classList.contains('cite')) return cite(c); if (c.classList.contains('math')) return math(c); if (c.classList.contains('fn')) return `\\footnote{${esc(c.dataset.note)}}`;
-    if (t === 'BR') return '\\newline\n'; if (t === 'IMG') return image(c); const s = inl(c); if (!s.trim()) return s;
+    if (t === 'QB-CHART') return chart(c); if (t === 'BR') return '\\newline\n'; if (t === 'IMG') return image(c); const s = inl(c); if (!s.trim()) return s;
     const wrap = cmd => s.replace(/^(\s*)([\s\S]*?)(\s*)$/, (_, a, b, z) => `${a}\\${cmd}{${b}}${z}`);
     return { B: 'textbf', STRONG: 'textbf', I: 'emph', EM: 'emph', U: 'underline', S: 'sout', SUP: 'textsuperscript', SUB: 'textsubscript' }[t] ? wrap({ B: 'textbf', STRONG: 'textbf', I: 'emph', EM: 'emph', U: 'underline', S: 'sout', SUP: 'textsuperscript', SUB: 'textsubscript' }[t]) : t === 'A' ? `\\href{${url(c.href)}}{${s}}` : s;
   }).join('');
   const math = c => { const t = c.dataset.tex; if (!c.dataset.display) return `$${t}$`; const env = c.dataset.num ? 'equation' : 'equation*'; return `\n\\begin{${env}}\n  ${t}\n\\end{${env}}\n`; };
+  function chart(c, cap) { const sp = c.spec; if (!sp) return ''; plots = true; const code = chartTex(sp, esc).replace(/^/gm, '  '); return cap == null ? `\n\\begin{center}\n${code}\n\\end{center}\n` : `\\begin{figure}[htbp]\n  \\centering\n${code}\n  \\caption{${cap}}\n\\end{figure}`; }
   function image(im, cap) { const m = im.src.match(/^data:image\/(png|jpeg);base64,(.*)$/); if (!m) { comments++; return '\n% A picture in a format LaTeX cannot read was left out here.\n'; } const f = `figure${images.length + 1}.${m[1] === 'png' ? 'png' : 'jpg'}`; images.push([f, Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))]); const w = { s: '0.4', m: '0.7' }[im.dataset.w] || '', g = `  \\includegraphics[width=${w}\\linewidth,height=0.8\\textheight,keepaspectratio]{${f}}\n`; return cap == null ? `\n\\begin{center}\n${g}\\end{center}\n` : `\\begin{figure}[htbp]\n  \\centering\n${g}  \\caption{${cap}}\n\\end{figure}`; }
 
   /* headings numbered by hand become real numbered sections, but only if LaTeX would give the same numbers */
@@ -48,7 +50,7 @@ export function buildLatex(title, html) {
   const tidy = s => s.replace(/(?:\\newline\n)+$/, '').replace(/^\s+|\s+$/g, '').replace(/\n{2,}/g, '\n');
   const block = n => {
     if (n.nodeType === 3) return tidy(esc(n.data)); const t = n.tagName;
-    if (/^H[1-4]$/.test(t)) return heading(n); if (t === 'TABLE') return table(n); if (t === 'HR') return '\\clearpage'; if (t === 'FIGURE') { const im = n.querySelector('img'), c = n.querySelector('figcaption'); return im ? image(im, c ? inl(c).trim() : '') : ''; }
+    if (/^H[1-4]$/.test(t)) return heading(n); if (t === 'TABLE') return table(n); if (t === 'HR') return '\\clearpage'; if (t === 'FIGURE') { const im = n.querySelector('img'), g = n.querySelector('qb-chart'), c = n.querySelector('figcaption'), cap = c ? inl(c).trim() : ''; return g ? chart(g, cap) : im ? image(im, cap) : ''; }
     if (t === 'UL' || t === 'OL') { const env = t === 'UL' ? 'itemize' : 'enumerate', it = [...n.children].map(li => { const sub = [...li.children].filter(c => /^[UO]L$/.test(c.tagName)); sub.forEach(s => s.remove()); return `  \\item ${tidy(inl(li)).replace(/^\[/, '{[}')}` + sub.map(s => '\n' + block(s)).join(''); }); return it.length ? `\\begin{${env}}\n${it.join('\n')}\n\\end{${env}}` : ''; }
     if (t === 'BLOCKQUOTE') return `\\begin{quote}\n${tidy(inl(n))}\n\\end{quote}`; const s = tidy(inl(n)), env = { c: 'center', r: 'flushright' }[n.dataset?.al]; return env && s ? `\\begin{${env}}\n${s}\n\\end{${env}}` : s;
   };
@@ -69,7 +71,7 @@ export function buildLatex(title, html) {
 \\usepackage{setspace,graphicx,array,booktabs,longtable${rowsp ? ',multirow' : ''}}
 \\usepackage[normalem]{ulem}
 \\usepackage{amsmath,amssymb}
-${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n` : ''}\\usepackage[hidelinks]{hyperref}
+${plots ? `\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.17}\n` : ''}${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n` : ''}\\usepackage[hidelinks]{hyperref}
 \\onehalfspacing
 
 \\title{${ttl}}
@@ -86,10 +88,13 @@ ${entries.length ? '\n\\printbibliography\n' : ''}
   return { tex, bib: entries.join('\n\n') + '\n', images, odd: [...odd], lost: comments };
 }
 
+/** The code of one chart alone, to paste into another document. */
+export const chartCode = sp => { const box = document.createElement('figure'); box.append(chartEl(sp)); const t = buildLatex('', box.outerHTML).tex, a = t.indexOf('\\begin{figure}'), z = t.indexOf('\\end{figure}'); return `% Put these two lines before \\begin{document}:\n%   \\usepackage{pgfplots}\n%   \\pgfplotsset{compat=1.17}\n${t.slice(a, z).replace('\\caption{}', '\\caption{Write the caption here}')}\\end{figure}\n`; };
+
 const TYPE = { journalArticle: 'article', magazineArticle: 'article', newspaperArticle: 'article', book: 'book', bookSection: 'incollection', conferencePaper: 'inproceedings', thesis: 'thesis', report: 'report', webpage: 'online', dataset: 'dataset', preprint: 'online' };
 function bibEntry(r, key) {
   // biber reads UTF-8, so only characters with a meaning in BibTeX or LaTeX are changed
-  const v = s => String(s).normalize('NFC').replace(/\s+/g, ' ').replace(/\\/g, '\\textbackslash ').replace(/[{}]/g, '').replace(/[&%$#_]/g, '\\$&').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}').replace(/[−\u2011]/g, '-').replace(/[\u200b\ufeff]/g, '').replace(CYR, c => `{\\fontencoding{T2A}\\selectfont ${c}}`).trim();
+  const v = s => String(s).normalize('NFC').replace(/\u02bb/g, '\u2018').replace(/\u02bc/g, '\u2019').replace(/\s+/g, ' ').replace(/\\/g, '\\textbackslash ').replace(/[{}]/g, '').replace(/[&%$#_]/g, '\\$&').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}').replace(/[−\u2011]/g, '-').replace(/[\u200b\ufeff]/g, '').replace(CYR, c => `{\\fontencoding{T2A}\\selectfont ${c}}`).trim();
   const t = TYPE[r.type] || (r.url ? 'online' : 'misc'), f = [], set = (k, s) => { if (s) f.push(`  ${k} = {${s}}`); }, a = authors(r);
   set('author', a.map(c => c.n || !c.f || !c.l || /,/.test(c.l + c.f) ? `{${v(c.n || [c.f, c.l].filter(Boolean).join(' ')).replace(/^[\s,]+/, '')}}` : `${v(c.l)}, ${v(c.f)}`).join(' and ')); set('title', `{${v(r.title || 'Untitled')}}`); if (!a.length) set('shorttitle', `{${v(who(r))}}`);
   if (/^\d{4}$/.test(year(r))) set('date', r.year);

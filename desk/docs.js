@@ -2,6 +2,8 @@
 //   {k:'p', level: 0 text | 1-6 heading | -1 title, toc, li:'ul'|'ol', bold, nodes:[{t,b,i,href,cite,img}]}
 //   {k:'t', rows:[[ [p, p, ...], ... ]]}
 import { safeUrl } from './util.js';
+import { readChart } from './chartin.js';
+import { pack } from './chart.js';
 
 /* ---------- plain text and HTML views of blocks ---------- */
 const mdLink = (t, u) => `[${t.replace(/[\[\]]/g, '')}](${u.replace(/\(/g, '%28').replace(/\)/g, '%29')})`;
@@ -35,6 +37,9 @@ export function toHtml(blocks) {
     if (l !== list) { if (list) out += `</${list}>`; if (l) out += `<${l}>`; list = l; }
     if (b.k === 't') { out += '<table>' + tableHtml(b.rows) + '</table>'; continue; }
     if (b.toc) continue;
+    if (b.used) continue; const chart = b.k === 'p' && b.nodes.find(n => n.chart); if (chart) { // a caption in the next paragraph belongs to the chart
+      const nx = blocks[blocks.indexOf(b) + 1], cap = nx?.k === 'p' && /^\s*(figure|fig\.?|chart|graph)\s*\d+\s*[.:–-]?\s*/i.exec(txt(nx)); if (cap) nx.used = true;
+      const own = pHtml(b); if (own.trim()) out += `<p>${own}</p>`; if (list) { out += `</${list}>`; list = ''; } out += b.nodes.filter(n => n.chart).map((n, i) => `<figure><qb-chart data-chart="${esc(pack(n.chart))}"></qb-chart><figcaption>${esc(cap && !i ? txt(nx).slice(cap[0].length) : n.cap || '') || '<br>'}</figcaption></figure>`).join(''); continue; }
     const inner = pHtml(b); if (!inner.trim()) continue;
     const tag = l ? 'li' : b.level === -1 ? 'h1' : b.level ? 'h' + Math.min(b.level, 4) : 'p';
     out += `<${tag}>${inner}</${tag}>`;
@@ -92,6 +97,7 @@ export async function readDocx(buf) {
     imgs[id] = `data:${type};base64,${btoa(s)}`;
   }
 
+  const charts = {}; for (const [id, path] of Object.entries(media)) if (/charts\/chart[^/]*\.xml$/.test(path)) charts[id] = readChart(await xml(path));
   const stack = []; // open Word fields; they may span runs and paragraphs
   const fieldOf = () => { for (let i = stack.length - 1; i >= 0; i--) if (stack[i].cite || stack[i].href) return stack[i]; };
   const readInstr = f => {
@@ -123,14 +129,14 @@ export async function readDocx(buf) {
       default: if (c.children.length) runs(c, out, href);
     }
   }
-  function pics(x, out) { const b = [...x.getElementsByTagName('*')].find(e => e.localName === 'blip'); const id = b && [...b.attributes].find(a => a.localName === 'embed')?.value; if (imgs[id]) out.push({ t: '', img: imgs[id] }); else if ([...x.getElementsByTagName('*')].some(e => e.localName === 'chart')) out.push({ t: '[Word chart: it stays in your original Word file]', i: true }); }
+  function pics(x, out) { const b = [...x.getElementsByTagName('*')].find(e => e.localName === 'blip'); const id = b && [...b.attributes].find(a => a.localName === 'embed')?.value; if (imgs[id]) out.push({ t: '', img: imgs[id] }); else { const g = [...x.getElementsByTagName('*')].find(e => e.localName === 'chart'), c = g && charts[[...g.attributes].find(a => a.localName === 'id')?.value]; if (c) out.push({ t: '', chart: c.spec, cap: c.title }); else if (g) out.push({ t: '[Word chart: it stays in your original Word file]', i: true }); } }
   function para(p) {
     const raw = [], nodes = []; runs(p, raw);
     for (const n of raw) { // several runs of one Zotero field become one citation
       const last = nodes.at(-1);
       if (n.f?.cite) { if (last?.f === n.f) last.t += n.t; else nodes.push({ t: n.t, cite: n.f.cite, f: n.f }); }
-      else if (last && !last.cite && !last.img && !n.img && !!last.b === !!n.b && !!last.i === !!n.i && last.href === n.href) last.t += n.t;
-      else nodes.push({ t: n.t, b: n.b, i: n.i, href: n.href, img: n.img });
+      else if (last && !last.cite && !last.img && !n.img && !last.chart && !n.chart && !!last.b === !!n.b && !!last.i === !!n.i && last.href === n.href) last.t += n.t;
+      else nodes.push({ t: n.t, b: n.b, i: n.i, href: n.href, img: n.img, ...(n.chart ? { chart: n.chart, cap: n.cap } : {}) });
     }
     for (const n of nodes) delete n.f;
     const pr = kid(p, 'pPr'), st = styles[val(kid(pr, 'pStyle'))] || {}, num = val(kid(pr, 'numPr', 'numId'));
