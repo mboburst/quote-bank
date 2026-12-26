@@ -10,6 +10,7 @@ No build step and no server. Open the site, or serve this folder with any static
 - **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text with the voice of your device (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
 - **Handwriting to text.** In a draft, press Handwrite and write with a pen. On the website a small model (TrOCR small, Microsoft, MIT licence, about 95 MB, loaded once from Hugging Face and jsDelivr) reads it on your device. Inside Claude, Claude reads it.
 - **Hold to select.** With the pen on, hold it still on a word to select it, and move on to select more.
+- **Icons.** Drawn for this tool (icons.js). Point at one, or hold a finger or the pen on it, to see its name.
 - **Pronunciation.** American English in IPA from the CMU Pronouncing Dictionary, and a Listen button that uses the voice of your device.
 - **Speak a comment.** Press Speak beside "Your comment" and talk in English. Chrome turns speech into text with Google's service, so the sound leaves your device while you speak.
 - **Passages.** Three-level categories coded like customs tariff headings, suggestions made on your own device that learn from what you filed before, filters, gaps, export to Excel.

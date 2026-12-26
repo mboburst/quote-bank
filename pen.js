@@ -35,9 +35,9 @@ function drawTools(){const sig=JSON.stringify([T,!!past.length,!!future.length])
     btn({class:'ico','aria-label':'Undo',title:'Undo',disabled:!past.length,onclick:undo},icon('M9 6L4 11l5 5|M4 11h10a5 5 0 010 10h-2')),
     btn({class:'ico','aria-label':'Redo',title:'Redo',disabled:!future.length,onclick:redo},icon('M15 6l5 5-5 5|M20 11H10a5 5 0 000 10h2')),
     h('span',{class:'sep'}),
-    TOOLS.map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-pressed':String(T.tool===k),onclick(){setTool(k)}},icon(d),h('span',{},n))),
+    TOOLS.map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-label':n,title:n,'aria-pressed':String(T.tool===k),onclick(){setTool(k)}},icon(d),h('span',{},n))),
     !['sel','word','save'].includes(T.tool)&&h('span',{class:'sep'}),
-    T.tool==='hl'&&[sw(HLS,T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'opt','aria-pressed':String(T.u),title:'Draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},'Underline')],
+    T.tool==='hl'&&[sw(HLS,T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'tl','aria-pressed':String(T.u),'aria-label':'Underline',title:'Underline: draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},icon('M7 4v7a5 5 0 0010 0V4|M5 20h14'))],
     T.tool==='erase'&&[ERASER.map((w,i)=>btn({class:'sw','aria-pressed':String(T.es===i),'aria-label':['Small','Medium','Large'][i]+' eraser',onclick(){T.es=i;keepTool()}},h('i',{class:'ring',style:`width:${10+i*8}px;height:${10+i*8}px`}))),
       btn({class:'opt','aria-pressed':String(T.precise),title:'Rub out only the part you touch',onclick(){T.precise=!T.precise;keepTool()}},T.precise?'Part of a line':'Whole line')],
     T.tool==='pen'&&[sw(INKS,T.ink,c=>{T.ink=c;keepTool()},'inkc'),h('span',{class:'sep'}),WIDTHS.map((w,i)=>btn({class:'sw','aria-pressed':String(T.w===i),'aria-label':['Thin','Medium','Thick'][i]+' line',onclick(){T.w=i;keepTool()}},h('i',{class:'dot',style:`width:${3+i*3}px;height:${3+i*3}px`})))]);
@@ -79,7 +79,7 @@ function openSide(list){if(!list&&vis('passages')){closeSide();$('#v-passages .c
 function loose(ref){const ps=[...S.passages.values()].filter(p=>p.ref===ref),inP=new Set(ps.flatMap(p=>p.marks||[])),txt=ps.map(p=>squash(p.text)).join('\n');return[...S.marks].filter(([id,m])=>m.ref===ref&&!m.skip&&!inP.has(id)&&(m.text||'').split(/\s+/).length>3&&!txt.includes(squash(m.text))).map(x=>x[0])}
 let looseT;
 function countLoose(){clearTimeout(looseT);looseT=setTimeout(countNow,250)}
-function countNow(){const n=R.doc?loose(refNow()).length:0;$('#marks').textContent='Highlights'+(n?' ('+n+' not saved)':'')}
+function countNow(){const n=R.doc?loose(refNow()).length:0;face($('#marks'),'marks','Highlights'+(n?' ('+n+' not saved)':''),n)}
 const nudged=new Set;
 function nudge(){const n=R.ref&&loose(R.ref).length;if(!n||nudged.has(R.ref))return;nudged.add(R.ref);toast(n===1?'One highlight in this paper is not saved as a passage.':n+' highlights in this paper are not saved as passages.','Review',listMarks)}
 function listMarks(){const open=loose(refNow());const all=inOrder([...S.marks].filter(([,m])=>m.ref===refNow()).map(x=>x[0])),used=Object.keys(HLS).filter(c=>all.some(x=>x[1].color===c));let only='';const out=h('div');
@@ -220,11 +220,11 @@ addEventListener('keydown',e=>{if(!vis('reader')||e.target.closest?.('input,text
 
 $('#finger').onclick=e=>{const on=box.classList.toggle('finger');e.currentTarget.setAttribute('aria-pressed',on)};
 $('#marks').onclick=()=>$('#side').classList.contains('open')&&$('#marklist').firstChild?closeSide():listMarks();
-$('#full').onclick=e=>{const on=document.body.classList.toggle('full');e.currentTarget.setAttribute('aria-pressed',on);e.currentTarget.textContent=on?'Exit full page':'Full page'};
+$('#full').onclick=e=>{const on=document.body.classList.toggle('full');e.currentTarget.setAttribute('aria-pressed',on);face(e.currentTarget,on?'menuon':'menuoff',on?'Show the menu':'Hide the menu')};
 // only the paper: no tools, no menu, and the bars of the browser go too where the device allows it
-let maxT=0;const peek=()=>{if(!isMax())return;$('#unmax').hidden=false;clearTimeout(maxT);maxT=setTimeout(()=>$('#unmax').hidden=true,3000)};
+let maxT=0,maxTold=false;const peek=()=>{if(!isMax())return;$('#unmax').classList.add('on');clearTimeout(maxT);maxT=setTimeout(()=>$('#unmax').classList.remove('on'),3000)};
 function setMax(on){if(on===isMax())return;const n=R.cur,p=R.pages[n-1]?.e,y=p?(box.scrollTop-p.offsetTop)/p.offsetHeight:0;closeSide();hideSel();closeMarks();document.body.classList.toggle('max',on);if(R.doc){layout();for(const q of R.pages)if(q.near)paintPage(+q.e.dataset.p);if(p)box.scrollTop=p.offsetTop+y*p.offsetHeight}
-  if(on){peek();toast('Tap the page with a finger to see the Exit button.');document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{})}else{clearTimeout(maxT);$('#unmax').hidden=true;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
+  if(on){peek();maxTold||(maxTold=true,toast('Tap the page with a finger to bring the small button back.'));document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{})}else{clearTimeout(maxT);$('#unmax').classList.remove('on');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
 $('#maxi').onclick=()=>R.doc?setMax(true):toast('Open a paper first.');$('#unmax').onclick=()=>setMax(false);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setMax(false)});addEventListener('hashchange',()=>{if(!vis('reader'))setMax(false)});
 box.addEventListener('click',()=>{if(lastType!=='pen')peek()});box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.clientY<70)peek()});

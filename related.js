@@ -36,7 +36,7 @@ function relList(list,redraw,n=8){const out=h('div');let gone=new Set,max=n;cons
 
 // ---- in the reader, for the open paper
 let relT;
-function relCount(){const b=$('#relbtn'),l=R.ref&&relFresh(R.ref);b.hidden=!R.doc||!R.ref;b.textContent='Related papers'+(l?.length?' ('+notMine(l).length+')':'')}
+function relCount(){const b=$('#relbtn'),l=R.ref&&relFresh(R.ref);b.hidden=!R.doc||!R.ref;const n=l?.length?notMine(l).length:0;face(b,'related','Related papers'+(n?' ('+n+')':''),n)}
 function relSoon(){clearTimeout(relT);relCount();learnSoon();if(!NET||!R.ref||relFresh(R.ref))return;const id=R.ref;relT=setTimeout(()=>{if(R.ref===id&&navigator.onLine)related(id).then(()=>{if(R.ref===id)relCount()}).catch(()=>{})},3500)} // after the page is drawn, so reading never waits for it
 async function listRelated(){const id=R.ref;if(!id)return;const head=h('h3',{},'Related papers'),sub=h('p',{class:'hint'},'Connected with '+cite(S.refs.get(id))+', and not in your library.'),out=h('div',{'aria-live':'polite'},h('p',{class:'hint'},'Looking at who cites whom...'));openSide([head,sub,out]);const doc=R.doc;
   // the reference lists of your own papers always work; OpenAlex adds to them on the website, and Claude if you ask for it

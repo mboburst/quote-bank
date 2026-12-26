@@ -56,7 +56,7 @@ let PR=null;
 async function soundOf(word){if(!PR){PR=lib('dict/pron.js').then(()=>{const m=new Map;for(const l of window.PRON.split('\n')){const i=l.indexOf(' ');m.set(l.slice(0,i),l.slice(i+1))}window.PRON=null;return m}).catch(()=>{PR=null;return new Map})}const m=await PR,l=word.toLowerCase().replace(/[’]/g,"'").split(/[\s-]+/).filter(Boolean),o=l.map(w=>m.get(w));return l.length&&l.length<6&&o.every(Boolean)?'/'+o.join(' ')+'/':''}
 function sayBits(word){if(!word)return null;const s=h('span',{class:'ipa'});soundOf(word).then(t=>s.textContent=t);return h('span',{class:'snd'},s,canSay&&h('button',{type:'button',class:'quiet say','aria-label':'Listen to '+word,onclick(e){e.stopPropagation();sayWord(word)}},'Listen'))}
 function sayWord(w){if(!canSay)return;stopSaying();speechSynthesis.cancel();say(w,Math.min(1,VO.rate)*.9,true).then(r=>{if(r===false)toast('This device has no English voice.')})}
-function stopSaying(){saying++;reading=false;noNow();if(canSay)speechSynthesis.cancel();const b=$('#listen');b.textContent='Listen';b.setAttribute('aria-pressed','false');drawRate()}
+function stopSaying(){saying++;reading=false;noNow();if(canSay)speechSynthesis.cancel();const b=$('#listen');face(b,'listen','Listen');b.setAttribute('aria-pressed','false');drawRate()}
 // short pieces, because browsers stop after about 15 seconds of one text
 const pieces=t=>(t.match(/[^.!?;]+[.!?;]*\s*/g)||[t]).flatMap(s=>s.length<220?[s]:s.match(/.{1,200}(?:\s|$)/g)||[s]).filter(s=>/\p{L}/u.test(s));
 // where a word on the page stands in the text: page, line and letter
@@ -70,7 +70,7 @@ const noNow=()=>$$('.now').forEach(e=>e.replaceWith());
 function markNow(ls){const seen=$('.now'),b=box.getBoundingClientRect(),s=seen?.getBoundingClientRect(),was=!s||(s.bottom>b.top&&s.top<b.bottom);noNow();if(!ls.length)return;
   for(const x of ls){const p=R.pages[x.p-1];p?.e.append(h('i',{class:'now',style:`left:${(x.x-3)/p.w*100}%;top:${x.y*100-.1}%;width:${(x.w+6)/p.w*100}%;height:${x.z*1.3/p.h*100}%`}))}
   const p=R.pages[ls[0].p-1]?.e;if(p&&was){const y=p.offsetTop+ls[0].y*p.offsetHeight-box.scrollTop;if(y<0||y>box.clientHeight-60)toPage(ls[0].p,ls[0].y)}}
-async function readFrom(spot,only){stopSaying();const n=++saying,doc=R.doc,b=$('#listen');reading=true;b.textContent='Stop reading';b.setAttribute('aria-pressed','true');drawRate();const on=()=>saying===n&&R.doc===doc;
+async function readFrom(spot,only){stopSaying();const n=++saying,doc=R.doc,b=$('#listen');reading=true;face(b,'stop','Stop reading');b.setAttribute('aria-pressed','true');drawRate();const on=()=>saying===n&&R.doc===doc;
   const read=async(t,m=[])=>{let pos=0;for(const s of pieces(t)){if(!on())return false;const a=Math.max(pos,t.indexOf(s,pos)),z=a+s.trimEnd().length;pos=a+s.length;if(m.length)markNow(m.filter(([o],i)=>o<z&&(m[i+1]?.[0]??1e9)>a).map(q=>q[1]));let r;do{redo1=false;r=await say(s)}while(r===null&&redo1&&on());if(r===false){toast('This device has no English voice.');return false}if(r===null)return false}return on()};
   if(only)await read(only);else{const c0=spot?spot.p:R.cur,e=R.pages[c0-1].e,from=Math.max(0,(box.scrollTop-e.offsetTop)/e.offsetHeight);let tail='';
     for(let p=c0;p<=doc.numPages&&on();p++){let l=(await pageLines(p,doc).catch(()=>[])).map((x,i)=>({...x,i}));if(!on())break;const first=x=>spot&&p===c0&&x.i===spot.i;
