@@ -51,7 +51,7 @@ export function docPage(root, id) {
   document.execCommand('defaultParagraphSeparator', false, 'p');
 
   /* text with positions, so checks can point back into the page */
-  function map() {
+  function map(top = ed) {
     let text = ''; const segs = [], spans = [], heads = new Set(), blocks = 'P,H1,H2,H3,H4,LI,TD,TH,BLOCKQUOTE,CAPTION,FIGCAPTION'.split(',');
     (function walk(n) {
       for (const c of n.childNodes) {
@@ -63,8 +63,8 @@ export function docPage(root, id) {
           const b = blocks.includes(c.tagName); if (b && text && !text.endsWith('\n')) text += '\n'; if (/^H\d|T[DH]$|CAPTION$/.test(c.tagName)) heads.add(text.length); walk(c); if (b && !text.endsWith('\n')) text += '\n';
         }
       }
-    })(ed);
-    const at = (p, end) => { for (let k = segs.length - 1; k >= 0; k--) { const s = segs[k]; if (s.i < p || (!end && s.i === p)) return [s.n, Math.min(p - s.i, s.n.length)]; } return segs[0] ? [segs[0].n, 0] : [ed, 0]; };
+    })(top);
+    const at = (p, end) => { for (let k = segs.length - 1; k >= 0; k--) { const s = segs[k]; if (s.i < p || (!end && s.i === p)) return [s.n, Math.min(p - s.i, s.n.length)]; } return segs[0] ? [segs[0].n, 0] : [top, 0]; };
     return { text, spans, heads, range: (a, b) => { const r = document.createRange(); r.setStart(...at(a)); r.setEnd(...at(b, true)); return r; },
       /** The place in the text where a range from the start of the page ends. */
       count: r => { let n = 0; for (const s of segs) { if (s.n === r.endContainer) return s.i + r.endOffset; if (r.intersectsNode(s.n)) n = s.i + s.n.length; } return n; } };
@@ -203,7 +203,7 @@ export function docPage(root, id) {
   const counter = () => { const n = count1(map()), d = get('wlog', today())?.docs?.[id]; count.textContent = `${plural(n, 'word')}${doc.goal ? ` of ${doc.goal.toLocaleString('en-GB')}` : ''}, ${Math.max(0, n - (d?.s ?? w0))} new today`; count.style.setProperty('--done', doc.goal ? Math.min(100, n / doc.goal * 100) + '%' : '0%'); };
   function changed() { saved.textContent = 'Saving…'; saveSoon(); checkSoon(); counter(); sourcesSoon(); paintAll(); clearTimeout(snapT); snapT = setTimeout(() => !dead && snap(), 450); }
   const paintAll = () => paintMath(ed).catch(e => { if (!offline) toast(e.message, { bad: true }); offline = true; }); let offline;
-  ed.addEventListener('input', () => { settle(ed); changed(); });
+  ed.addEventListener('input', () => { settle(ed); changed(); if (!pad && PU.paras.size) { PU.paras.clear(); tint(); } });
   ed.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && e.data === '@') { const s = getSelection(), b = s.anchorNode?.nodeType === 3 ? s.anchorNode.data[s.anchorOffset - 1] : ' '; if (!b || /[\s(\u00a0\u200b]/.test(b)) { e.preventDefault(); insertCite(); } } });
   ed.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 's') { e.preventDefault(); saveSoon.flush(); save(); } });
   ed.addEventListener('paste', e => { e.preventDefault(); const html = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain'); if (bar.paste(html, t)) return; snap(); if (html) insertSpan(sanitize(html).innerHTML); else if (!putTex(t)) document.execCommand('insertText', false, t); refresh(); changed(); });
@@ -303,16 +303,57 @@ export function docPage(root, id) {
     while (n && k) { while (o > 0 && k) { const c = n.data[o - 1]; if (c !== '\u200b') { if (flat(c) !== flat(old[k - 1])) return false; k--; } o--; } if (k) { n = w.previousNode(); if (!n || !ed.contains(n)) return false; o = n.data.length; } } if (k || !n) return false;
     if (/^\p{Lu}/u.test(n.data[o] || '') && /^\p{Ll}/u.test(old)) neu = neu.replace(/^\p{Ll}/u, c => c.toUpperCase()); s.setBaseAndExtent(n, o, ...end); neu ? document.execCommand('insertText', false, neu) : document.execCommand('delete'); return true;
   }
+  /* punctuation: a small model tells which mark fits after each word (punct.js). Words that stood there before the pen came are left alone,
+     and a mark that you change yourself is never changed again */
+  const PU = { old: new Set(), mine: new Map(), kept: new Map(), paras: new Set(), q: Promise.resolve(), soon: false };
+  const parts = p => { const m = map(p), U = window.punctWords(m.text, m.spans.map(s => { const t = s.el.textContent.trim(); return [s.from, s.to, s.as ? 'x' : /^[(\[]/.test(t) ? '' : t.split(/[\s(]/)[0] || 'x']; })); return { m, U }; };
+  const plainPara = p => !!p && p.matches('p,li') && !p.closest('blockquote,td,th,figure') && !p.querySelector('p,li'), paras = () => [...ed.querySelectorAll('p,li')].filter(plainPara);
+  const oldKey = (U, i) => i < 3 ? 'start ' + U.slice(0, 6).map(u => u.w.toLowerCase()).join(' ') : U[i].sig;
+  const cursorIn = (p, at = getSelection().rangeCount ? getSelection().getRangeAt(0) : null) => { if (!at || !p.contains(at.startContainer)) return -1; const r = document.createRange(); r.setStart(p, 0); r.setEnd(at.startContainer, at.startOffset); return at.startContainer === p && !at.startOffset ? 0 : map(p).count(r); };
+  /** Puts text in the place of a few letters. The cursor keeps its place in the words. */
+  const poke = (n, o, len, t) => { const s = getSelection(), k = s.rangeCount && s.isCollapsed && s.anchorNode === n ? s.anchorOffset : -1; n.replaceData(o, len, t); if (k >= o + len) s.collapse(n, k + t.length - len); };
+  function setMark(m, U, i, to, has) {
+    const u = U[i], v = U[i + 1]; if (v && !(v.lock && /[“"(\[]/.test(m.text.slice(u.at, v.from + 1)))) { const up = /^[.?]$/.test(to), was = /^[.?]$/.test(u.m), c = up === was ? '' : window.punctCase(v.w, up, has); if (c) { const k = v.from + Math.max(0, m.text.slice(v.from, v.to).indexOf(v.w)), r = m.range(k, k + 1); poke(r.endContainer, r.endOffset - 1, 1, c); } }
+    if (u.m) { const r = m.range(u.at, u.at + u.m.length); if (r.startContainer !== r.endContainer && r.endOffset < u.m.length) return; poke(r.endContainer, r.endOffset - u.m.length, u.m.length, to); return; }
+    const s = m.spans.findLast(s => s.to <= u.at && s.from >= u.from); if (s && s.to > u.from && (u.cited || !m.text.slice(s.to, u.at).replace(/\u200b/g, ''))) { let n = s.el.nextSibling; if (n?.nodeType !== 3) s.el.after(n = document.createTextNode('')); poke(n, Math.min(u.at - s.to, n.data.length), 0, to); return; }
+    const r = m.range(u.from, u.at); poke(r.endContainer, r.endOffset, 0, to);
+  }
+  const seen = (p, auto = true) => { const { m, U } = parts(p); for (const u of U) { if (PU.mine.has(u.sig) && PU.mine.get(u.sig) !== u.m) { PU.mine.delete(u.sig); PU.kept.set(u.sig, 0); } if (PU.kept.get(u.sig) || auto && PU.kept.has(u.sig)) u.lock = true; u.mine = PU.mine.has(u.sig); } return { m, U }; };
+  /** The changed places have a soft colour, so that you can look at them. */
+  function tint() { if (!window.CSS?.highlights) return; const rs = []; for (const p of PU.paras) { if (!p.isConnected) { PU.paras.delete(p); continue; } const { m, U } = seen(p); for (const u of U) if (u.mine) rs.push(m.range(u.from, u.at + u.m.length)); } rs.length ? CSS.highlights.set('hl-punct', new Highlight(...rs)) : CSS.highlights.delete('hl-punct'); }
+  /** One paragraph. auto: only what was written by hand now, a few words behind the pen. Returns the number of changes, or -1 when the text changed meanwhile. */
+  async function repair(p, { auto = false, end = false } = {}) {
+    const a = parts(p); if (a.U.length < 2) return 0; const c0 = auto && pad && !end ? cursorIn(p) : -1, at = a.U.findLastIndex(u => u.from < c0), from = at < 0 ? 0 : Math.max(0, at - 110), to = at < 0 ? a.U.length : at + 30, P = await window.punctAsk(a.U.slice(from, to).map(u => u.w)); if (dead || !p.isConnected) return -1;
+    const s = seen(p, auto), m = s.m, U = s.U.slice(from, to); if (m.text !== a.m.text) return -1;
+    if (auto) { s.U.forEach((u, i) => { if (PU.old.has(oldKey(s.U, i)) || from && i < from + 15) u.lock = true; }); if (pad && !end) { const c = cursorIn(p), k = U.findLastIndex(u => u.from < c); if (c >= 0) for (let i = Math.max(0, k - 3); i <= k; i++) U[i].lock = true; } }
+    const l = window.punctPlan(U, P, { end: end && p.tagName === 'P', ahead: auto && pad && !end ? 4 : 0 }); if (!l.length) return 0;
+    const low = new Set(ed.textContent.match(/(?<![\p{L}'’])\p{Ll}[\p{Ll}'’]+/gu)), has = w => low.has(w); snap(); for (const [i, to] of l.toReversed()) { setMark(m, U, i, to, has); PU.mine.set(U[i].sig, to); } PU.paras.add(p); keepCaret(); changed(); snap(); return l.length;
+  }
+  function autoFix(p, end) { if (!window.punctOn?.() || !plainPara(p) || PU.soon && !end) return; if (!end) PU.soon = true; PU.q = PU.q.then(() => { if (!end) PU.soon = false; return repair(p, { auto: true, end }); }).then(n => { if (n > 0) { tint(); pad?.paint(); } }).catch(e => console.error(e)); }
+  async function punct(whole) {
+    const s = getSelection(), r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : caret, one = paraAt(r?.startContainer), l = whole ? paras() : r && !r.collapsed ? paras().filter(p => r.intersectsNode(p)) : plainPara(one) ? [one] : [];
+    if (!l.length) { toast('Put the cursor in a paragraph first. Headings, tables and block quotes stay as they are.'); return; } if (!await window.punctGet()) return;
+    snap(); const from = at1; let n = 0; if (l.length > 2) toast('Reading the punctuation…'); try { for (const p of l) { if (dead) return; n += Math.max(0, await repair(p, { end: true })); } } catch { toast('The punctuation could not be read. Try again.', { bad: true }); return; }
+    const to = at1; tint(); toast(n ? `${plural(n, 'place')} changed. Look at the coloured words.` : 'The punctuation looks right.', n ? { action: 'Undo', onaction: () => { do step(-1); while (at1 > from && at1 < to); tint(); } } : {});
+  }
+  /** The word at a place in the text. */
+  const nearest = at => { const p = paraAt(at?.startContainer); if (!p) return null; const c = cursorIn(p, at), { m, U } = parts(p), i = U.findLastIndex(u => u.from <= c); return i < 0 || U[i].m.length > 1 ? null : { p, m, U, i }; };
   function hand() {
     const b = root.querySelector('.hand-btn'); if (pad) { pad.close(); pad = null; root.classList.remove('handing'); ed.inputMode = ''; b?.setAttribute('aria-pressed', 'false'); return; }
     keepCaret(); ed.inputMode = 'none'; b?.setAttribute('aria-pressed', 'true');
     spot = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode) && s.anchorNode !== ed) { if (document.activeElement !== ed) ed.focus({ preventScroll: true }); return; } if (!caret) { const l = ed.lastElementChild || ed; const r = document.createRange(); r.selectNodeContents(l); r.collapse(false); caret = r; } restoreCaret(); };
     const rect = () => { const s = getSelection(), r = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0) : caret; if (!r) return null; const q = r.getClientRects(), b = q[q.length - 1] || r.getBoundingClientRect(); if (b.height) return { left: r.collapsed ? b.left : b.right, top: b.top, height: b.height }; const p = (r.startContainer === ed ? ed.children[r.startOffset] || ed.lastElementChild : paraAt(r.startContainer))?.getBoundingClientRect(); return p ? { left: p.left, top: p.top, height: Math.min(p.height, 28) } : null; };
     const place = (x, y) => { const last = ed.lastElementChild, end = last && y > last.getBoundingClientRect().bottom, r = end ? document.createRange() : document.caretRangeFromPoint?.(x, y); if (!r) return; if (end) { r.selectNodeContents(last); r.collapse(false); } else if (!ed.contains(r.startContainer)) return; ed.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(r); keepCaret(); };
-    const put = t => { snap(); spot(); type(t); keepCaret(); changed(); snap(); };
-    const act = (a, old, neu) => { if (a === 'close') { if (pad) hand(); return; } if (a === 'undo' || a === 'redo') { const n = at1; step(a === 'undo' ? -1 : 1); return at1 !== n; } snap(); spot(); const was = ed.innerHTML; if (a === 'swap') { const ok = swapBack(old, neu); keepCaret(); changed(); snap(); return ok; } if (a === 'para') document.execCommand('insertParagraph'); if (a === 'space' && !/(^|\s)$/.test(before())) document.execCommand('insertText', false, ' ');
+    const now = () => paraAt(getSelection().anchorNode), put = t => { snap(); spot(); type(t); keepCaret(); changed(); snap(); autoFix(now()); };
+    const act = (a, old, neu) => { if (a === 'close') { if (pad) { const p = now(); hand(); autoFix(p); } return; } if (a === 'undo' || a === 'redo') { const n = at1; step(a === 'undo' ? -1 : 1); tint(); return at1 !== n; }
+      if (a === 'aim') { const s = getSelection(); return s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null; } if (a === 'go') { if (ed.contains(old.startContainer)) { getSelection().collapse(old.startContainer, old.startOffset); keepCaret(); } return; }
+      if (a === 'near') { const q = nearest(old); return q && { word: q.U[q.i].w, mark: q.U[q.i].m }; } if (a === 'fix') { autoFix(now()); return; }
+      snap(); spot(); const was = ed.innerHTML; if (a === 'mark') { const q = nearest(neu); if (!q || q.U[q.i].m === old) return false; const low = ed.textContent; setMark(q.m, q.U, q.i, old, w => new RegExp('(?<!\\p{L})' + w + '(?!\\p{L})', 'u').test(low)); PU.mine.delete(q.U[q.i].sig); PU.kept.set(q.U[q.i].sig, 1); keepCaret(); changed(); snap(); tint(); return true; }
+      // only the words that differ, because a mark before them may have been corrected
+      if (a === 'swap') { let k = 0; while (k < old.length && old[k] === neu[k]) k++; k = old.lastIndexOf(' ', k - 1) + 1; const ok = swapBack(old.slice(k), neu.slice(k)); keepCaret(); changed(); snap(); return ok; } if (a === 'para') { const p = now(), s = getSelection(), r = document.createRange(); if (p) { r.selectNodeContents(p); r.setStart(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/\u200b/g, '').trim()) autoFix(p, true); } } if (a === 'para') document.execCommand('insertParagraph'); if (a === 'space' && !/(^|\s)$/.test(before())) document.execCommand('insertText', false, ' ');
       // one letter, or one citation or formula. The invisible marks beside them do not count
       if (a === 'char') for (let i = 0; i < 4; i++) { const s = getSelection(); if (s.isCollapsed) s.modify('extend', 'backward', 'character'); const t = s.toString(); document.execCommand('delete'); if (!t || t.replace(/\u200b/g, '')) break; } if (a === 'word') { const s = getSelection(); if (s.isCollapsed) { s.modify('extend', 'backward', 'word'); } document.execCommand('delete'); } keepCaret(); changed(); snap(); return ed.innerHTML !== was; };
+    if (window.punctWords) { PU.old = new Set(paras().flatMap(p => { const { U } = parts(p); return U.map((u, i) => oldKey(U, i)); })); PU.paras.clear(); tint(); }
     root.classList.add('handing'); spot(); keepCaret(); pad = window.handPad(put, act, { page, caret: rect, place }); page.before(pad.el); page.prepend(pad.layer); requestAnimationFrame(() => pad?.start());
   }
 
@@ -350,11 +391,11 @@ export function docPage(root, id) {
   const micFace = b => b.mic ||= { set textContent(t) { if (t !== 'Stop') mic = null; press(b, t === 'Stop', t === 'Stop' ? 'stop' : 'mic', t === 'Stop' ? 'Stop listening' : 'Speak and the page writes'); }, setAttribute() {} };
 
   const page = h('div.paper', doc.prompt && h('div.prompt', h('p.eyebrow', doc.kind === 'practice' ? "Today's paragraph" : 'Task'), h('p', doc.prompt)), title, ed, bib);
-  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn, note: window.quickNote && (() => window.quickNote()) });
+  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn, punct: window.canPunct?.() && (whole => punct(whole)), note: window.quickNote && (() => window.quickNote()) });
   const more = h('button.btn.small.dots', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'true', onclick: () => menu(more, moreMenu) }, icon('more'));
   add(root, [h('div.crumbs', h('button.link.back', { type: 'button', onclick: () => nav('list') }, icon('back'), 'All drafts'), h('span.grow'), count, saved, btn('Help', () => root.classList.toggle('showp'), { cls: 'small ptoggle' }), btn('PDF', pdf, { ico: 'pdf', cls: 'small', title: 'Save as PDF' }), btn('Word', word, { ico: 'download', cls: 'small', title: 'Download as Word with Zotero citations' }), btn('LaTeX', latex, { ico: 'tex', cls: 'small wide1', title: 'Show or download as LaTeX, for example for Overleaf' }), more),
     h('div.writecols', h('div.edit', bar.el, bar.find, bar.tbar, page), panel)]);
   snap();
   refresh(); counter(); drawPanel(); local(); fit(); paintAll(); if (!doc.html) setTimeout(() => ed.focus());
-  return () => { pad?.close(); if (talking) { window.stopSaying(); hush(); } window.stopHearing?.(true); clearTimeout(snapT); bar.close(); saveSoon.flush(); if (!dead) { save(); if (doc.html && words(map().text) > 30) log(); } dead = true; root.classList.remove('full', 'handing'); document.removeEventListener('selectionchange', onsel); if (window.CSS?.highlights) for (const c of Object.keys(CATS)) CSS.highlights.delete('hl-' + c); };
+  return () => { pad?.close(); if (talking) { window.stopSaying(); hush(); } window.stopHearing?.(true); clearTimeout(snapT); bar.close(); window.CSS?.highlights?.delete('hl-punct'); saveSoon.flush(); if (!dead) { save(); if (doc.html && words(map().text) > 30) log(); } dead = true; root.classList.remove('full', 'handing'); document.removeEventListener('selectionchange', onsel); if (window.CSS?.highlights) for (const c of Object.keys(CATS)) CSS.highlights.delete('hl-' + c); };
 }
