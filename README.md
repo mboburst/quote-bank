@@ -18,7 +18,7 @@ No build step and no server. Open the site, or serve this folder with any static
 - **Icons.** Drawn for this tool (icons.js). Point at one, or hold a finger or the pen on it, to see its name.
 - **Pronunciation.** American English in IPA from the CMU Pronouncing Dictionary, and a Listen button that uses the voice of your device.
 - **Speak a comment.** Press Speak beside "Your comment" and talk in English. Chrome turns speech into text with Google's service, so the sound leaves your device while you speak. If the device has no such service, the website can write it down by itself, on the device, after one download of 67 MB.
-- **Passages.** Three-level categories coded like customs tariff headings, suggestions made on your own device that learn from what you filed before, filters, sorting, gaps, export to Excel with a sheet for each topic you choose.
+- **Passages.** Three-level categories coded like customs tariff headings: twelve chapters for the thesis and sixteen for general reading (trade theory, micro, macro, econometrics and more; `fields.js`, then `node tools/fields.js`), suggestions made on your own device that learn from what you filed before, filters, sorting, gaps, export to Excel with a sheet for each topic you choose.
 - **Search.** Papers from OpenAlex with citation counts, citing papers and references.
 - **Suggestions.** Papers connected with the one you read that are not in your library, ranked by shared sources. The page reads the reference lists of your own PDFs, so this also works without any service. Add them to your library and to Zotero.
 - **Reading aids.** Tap a citation to see which paper it is. A contents list jumps to tables, figures and sections. A to-read list takes a DOI, a link or a title.

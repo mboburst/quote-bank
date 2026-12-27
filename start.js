@@ -87,9 +87,9 @@ function listen(){
   const ok=(k,snap)=>{if(!snap.metadata.fromCache)S.ready[k]=true;if(allReady()&&slow){clearTimeout(slow);slow=null;problem('')}autoDrive();if(!loaded||[S.view,S.split].some(v=>(USES[v]||[k]).includes(k)))paint();if(!loaded&&allReady()){loaded=true;warm();setTimeout(warmOwn,1500)}};
   const err=e=>{clearTimeout(slow);console.error(e);problem('The connection to your data was lost. Reload the page to continue.')};
   // the ready-made tree is one document; your own changes are small documents that win over it
-  const own=()=>{S.cats=new Map([...S.base,...S.catDocs].filter(([,c])=>c.name&&!c.gone))};
-  db.doc('meta/categories').onSnapshot(s=>{S.base=new Map(Object.entries(s.data()?.items||{}).map(([k,name])=>[k,{name}]));own();ok('base',s)},err);
-  db.collection('categories').onSnapshot(s=>{S.catDocs=new Map(s.docs.map(d=>[d.id,d.data()]));own();ok('categories',s)},err);
+  let baseV=0;const own=()=>{S.cats=new Map([...S.base,...S.catDocs].filter(([,c])=>c.name&&!c.gone))};
+  db.doc('meta/categories').onSnapshot(s=>{S.base=new Map(Object.entries(s.data()?.items||{}).map(([k,name])=>[k,{name}]));S.wide=new Set(s.data()?.w||[]);own();ok('base',s);baseV=s.data()?.v||1;addFields(baseV)},err);
+  db.collection('categories').onSnapshot(s=>{S.catDocs=new Map(s.docs.map(d=>[d.id,d.data()]));own();ok('categories',s);if(baseV)addFields(baseV)},err);
   const cols={passages:'passages',words:'words',reading:'reading',ink:'ink',marks:'marks',drafts:'drafts',fixes:'fixes',wlog:'wlog',notes:'notes'};
   for(const[c,k]of Object.entries(cols))db.collection(c).onSnapshot(s=>{S[k]=new Map(s.docs.map(d=>[d.id,d.data()]));if(dirty[k])overlay(k);ok(c,s)},err);
   db.collection('library').onSnapshot(s=>{
