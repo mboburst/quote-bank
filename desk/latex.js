@@ -11,6 +11,8 @@ const CH = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '$': '\\$', '&':
 for (let i = 0; i < GREEK.length; i += 2) CH[GREEK[i]] = M('\\' + GREEK[i + 1]);
 for (let i = 0; i < 10; i++) CH[String.fromCharCode(0x2080 + i)] = `\\textsubscript{${i}}`; for (const i of [0, 4, 5, 6, 7, 8, 9]) CH[String.fromCharCode(0x2070 + i)] = `\\textsuperscript{${i}}`;
 const CYR = /[\u0400-\u04ff]+(?:[\s-]+[\u0400-\u04ff]+)*/g;
+// LaTeX names of the Cyrillic letters, for names in the reference list
+const LETTER = new Map('Ёyo Ђdje Єie Ѕdze Іii Їyi Јje Љlje Њnje Ћtshe Ўushrt Џdzhe Аa Бb Вv Гg Дd Еe Жzh Зz Иi Йishrt Кk Лl Мm Нn Оo Пp Рr Сs Тt Уu Фf Хh Цc Чch Шsh Щshch Ъhrdsn Ыery Ьsftsn Эerev Юyu Яya Ґgup Ғghcrs Җzhdsc Ҙzdsc Қkdsc Ҝkvcrs Ҡkbeak Ңndsc Ҥng Ҫsdsc Үy Ұyhcrs Ҳhdsc Ҷchrdsc Ҹchvcrs Һshha Ӕae Әschwa Өotld'.split(' ').flatMap(x => [[x[0], 'CYR' + x.slice(1).toUpperCase()], [x[0].toLowerCase(), 'cyr' + x.slice(1)]]));
 const LANG = { 'en-GB': 'british', 'en-US': 'american', pl: 'polish', 'pl-PL': 'polish' };
 
 /** Returns {tex, bib, images, odd}; odd lists characters that a standard LaTeX setup may not know. */
@@ -37,10 +39,11 @@ export function buildLatex(title, html) {
   function image(im, cap) { const m = im.src.match(/^data:image\/(png|jpeg);base64,(.*)$/); if (!m) { comments++; return '\n% A picture in a format LaTeX cannot read was left out here.\n'; } const f = `figure${images.length + 1}.${m[1] === 'png' ? 'png' : 'jpg'}`; images.push([f, Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))]); const w = { s: '0.4', m: '0.7' }[im.dataset.w] || '', g = `  \\includegraphics[width=${w}\\linewidth,height=0.8\\textheight,keepaspectratio]{${f}}\n`; return cap == null ? `\n\\begin{center}\n${g}\\end{center}\n` : `\\begin{figure}[htbp]\n  \\centering\n${g}  \\caption{${cap}}\n\\end{figure}`; }
 
   /* headings numbered by hand become real numbered sections, but only if LaTeX would give the same numbers */
-  const heads = [...root.querySelectorAll('h1,h2,h3,h4')], NUM = /^\s*(\d+(?:\.\d+)*)\.?\s+(?=\S)/, cnt = [0, 0, 0, 0], manual = heads.filter(x => NUM.test(x.textContent));
-  const agree = manual.every(x => { const l = +x.tagName[1] - 1; cnt[l]++; cnt.fill(0, l + 1); return cnt.slice(0, l + 1).join('.') === x.textContent.match(NUM)[1]; });
+  // the largest heading in the draft becomes a section
+  const heads = [...root.querySelectorAll('h1,h2,h3,h4')], topH = Math.min(4, ...heads.filter(x => x.textContent.trim()).map(x => +x.tagName[1])), NUM = /^\s*(\d+(?:\.\d+)*)\.?\s+(?=\S)/, cnt = [0, 0, 0, 0], manual = heads.filter(x => NUM.test(x.textContent));
+  const agree = manual.every(x => { const l = +x.tagName[1] - topH; cnt[l]++; cnt.fill(0, l + 1); return cnt.slice(0, l + 1).join('.') === x.textContent.match(NUM)[1]; });
   const SEC = ['section', 'subsection', 'subsubsection', 'paragraph'];
-  const heading = x => { const own = NUM.test(x.textContent), star = manual.length && !(own && agree); let s = inl(x).trim(); if (own && agree) s = s.replace(NUM, ''); return s ? `\\${SEC[x.tagName[1] - 1]}${star ? '*' : ''}{${s}}` : ''; };
+  const heading = x => { const own = NUM.test(x.textContent), star = manual.length && !(own && agree); let s = inl(x).trim(); if (own && agree) s = s.replace(NUM, ''); return s ? `\\${SEC[x.tagName[1] - topH]}${star ? '*' : ''}{${s}}` : ''; };
   function table(t) {
     const { g, n } = grid(t); if (!n) return ''; const p = w => `p{\\dimexpr ${(w / n).toFixed(4)}\\linewidth-2\\tabcolsep\\relax}`, AL = { c: '\\centering', r: '\\raggedleft' };
     const cell = s => { let x = tidy(inl(s.c)); if (s.c.tagName === 'TH' && x) x = `\\textbf{${x}}`; if (s.h > 1) { rowsp = true; x = `\\multirow[t]{${s.h}}{=}{${x}}`; } const al = AL[s.c.dataset.al]; return al && s.w === 1 && x ? `${al}\\arraybackslash ${x}` : x; };
@@ -50,18 +53,19 @@ export function buildLatex(title, html) {
   const tidy = s => s.replace(/(?:\\newline\n)+$/, '').replace(/^\s+|\s+$/g, '').replace(/\n{2,}/g, '\n');
   const block = n => {
     if (n.nodeType === 3) return tidy(esc(n.data)); const t = n.tagName;
-    if (/^H[1-4]$/.test(t)) return heading(n); if (t === 'TABLE') return table(n); if (t === 'HR') return '\\clearpage'; if (t === 'FIGURE') { const im = n.querySelector('img'), g = n.querySelector('qb-chart'), c = n.querySelector('figcaption'), cap = c ? inl(c).trim() : ''; return g ? chart(g, cap) : im ? image(im, cap) : ''; }
+    if (/^H[1-4]$/.test(t)) return heading(n); if (t === 'TABLE') return table(n); if (t === 'QB-CHART') return chart(n); if (t === 'HR') return '\\clearpage'; if (t === 'FIGURE') { const im = n.querySelector('img'), g = n.querySelector('qb-chart'), c = n.querySelector('figcaption'), cap = c ? inl(c).trim() : ''; return g ? chart(g, cap) : im ? image(im, cap) : ''; }
     if (t === 'UL' || t === 'OL') { const env = t === 'UL' ? 'itemize' : 'enumerate', it = [...n.children].map(li => { const sub = [...li.children].filter(c => /^[UO]L$/.test(c.tagName)); sub.forEach(s => s.remove()); return `  \\item ${tidy(inl(li)).replace(/^\[/, '{[}')}` + sub.map(s => '\n' + block(s)).join(''); }); return it.length ? `\\begin{${env}}\n${it.join('\n')}\n\\end{${env}}` : ''; }
     if (t === 'BLOCKQUOTE') return `\\begin{quote}\n${tidy(inl(n))}\n\\end{quote}`; const s = tidy(inl(n)), env = { c: 'center', r: 'flushright' }[n.dataset?.al]; return env && s ? `\\begin{${env}}\n${s}\n\\end{${env}}` : s;
   };
   const body = [...root.childNodes].map(block).filter(Boolean).join('\n\n'), ttl = esc(title || 'Untitled'), me = esc(settings().name || ''), entries = [...cited].map(([id, k]) => bibEntry(get('refs', id), k)), lang = LANG[settings().lang] || 'british'; if (/[\u0400-\u04ff]/.test(entries.join(''))) cyr = true;
+  const inrefs = [...new Set(entries.join('').match(/[\u0400-\u04ff]/g) || [])].map(c => LETTER.get(c)).filter(Boolean).sort();
   const tex = `\\documentclass[12pt,a4paper]{article}
 \\usepackage{iftex}
 \\ifPDFTeX
   \\usepackage[${cyr ? 'T2A,' : ''}T1]{fontenc}
   \\usepackage[utf8]{inputenc}
   \\usepackage{lmodern,textcomp}
-\\else
+${inrefs.length ? `  \\def\\do#1{\\DeclareTextSymbolDefault{#1}{T2A}}${inrefs.map(c => `\\do\\${c}`).join('')} % Cyrillic names in the reference list\n` : ''}\\else
   \\usepackage{fontspec}
 \\fi
 \\usepackage[${lang}]{babel}
@@ -71,7 +75,7 @@ export function buildLatex(title, html) {
 \\usepackage{setspace,graphicx,array,booktabs,longtable${rowsp ? ',multirow' : ''}}
 \\usepackage[normalem]{ulem}
 \\usepackage{amsmath,amssymb}
-${plots ? `\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.17}\n` : ''}${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n` : ''}\\usepackage[hidelinks]{hyperref}
+${plots ? `\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.17}\n` : ''}${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n${lang === 'polish' ? '\\DeclareLanguageMapping{polish}{english-apa} % the APA style has no Polish version\n' : ''}` : ''}\\usepackage[hidelinks]{hyperref}
 \\onehalfspacing
 
 \\title{${ttl}}
@@ -94,7 +98,7 @@ export const chartCode = sp => { const box = document.createElement('figure'); b
 const TYPE = { journalArticle: 'article', magazineArticle: 'article', newspaperArticle: 'article', book: 'book', bookSection: 'incollection', conferencePaper: 'inproceedings', thesis: 'thesis', report: 'report', webpage: 'online', dataset: 'dataset', preprint: 'online' };
 function bibEntry(r, key) {
   // biber reads UTF-8, so only characters with a meaning in BibTeX or LaTeX are changed
-  const v = s => String(s).normalize('NFC').replace(/\u02bb/g, '\u2018').replace(/\u02bc/g, '\u2019').replace(/\s+/g, ' ').replace(/\\/g, '\\textbackslash ').replace(/[{}]/g, '').replace(/[&%$#_]/g, '\\$&').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}').replace(/[−\u2011]/g, '-').replace(/[\u200b\ufeff]/g, '').replace(CYR, c => `{\\fontencoding{T2A}\\selectfont ${c}}`).trim();
+  const v = s => String(s).normalize('NFC').replace(/\u02bb/g, '\u2018').replace(/\u02bc/g, '\u2019').replace(/\s+/g, ' ').replace(/\\/g, '\\textbackslash ').replace(/[{}]/g, '').replace(/[&%$#_]/g, '\\$&').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}').replace(/[−\u2011]/g, '-').replace(/[\u200b\ufeff]/g, '').trim();
   const t = TYPE[r.type] || (r.url ? 'online' : 'misc'), f = [], set = (k, s) => { if (s) f.push(`  ${k} = {${s}}`); }, a = authors(r);
   set('author', a.map(c => c.n || !c.f || !c.l || /,/.test(c.l + c.f) ? `{${v(c.n || [c.f, c.l].filter(Boolean).join(' ')).replace(/^[\s,]+/, '')}}` : `${v(c.l)}, ${v(c.f)}`).join(' and ')); set('title', `{${v(r.title || 'Untitled')}}`); if (!a.length) set('shorttitle', `{${v(who(r))}}`);
   if (/^\d{4}$/.test(year(r))) set('date', r.year);

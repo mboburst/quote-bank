@@ -40,7 +40,7 @@ const ICONS = {
   writing: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z',
-  play: 'M7 4v16l13-8z', check: 'M5 12l5 5L20 7', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18',
+  play: 'M7 4v16l13-8z', check: 'M5 12l5 5L20 7', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18',
   clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
   link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 6 6l1-1',
   note: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h5', quote: 'M5 7h5v5c0 3-2 5-4 5M14 7h5v5c0 3-2 5-4 5', bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
