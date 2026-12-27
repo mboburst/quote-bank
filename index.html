@@ -30,7 +30,7 @@
         <label class="grow">Search passages<input id="q" type="search" placeholder="A word, an author, a note"></label>
         <label class="narrow">Category<select id="fcat"></select></label>
         <label>Reference<select id="fref"></select></label>
-        <label>Position<select id="fst"><option value="">Any</option><option value="supports">Supports</option><option value="contradicts">Contradicts</option></select></label><label>In your writing<select id="fused"><option value="">Any</option><option value="no">Not used yet</option><option value="yes">Used</option></select></label>
+        <label>Position<select id="fst"><option value="">Any</option><option value="supports">Supports</option><option value="contradicts">Contradicts</option></select></label><label>In your writing<select id="fused"><option value="">Any</option><option value="no">Not used yet</option><option value="yes">Used</option></select></label><label>Type<select id="fkind"><option value="">Any</option><option value="quote">Quotes</option><option value="note">My notes</option></select></label><label>Sort by<select id="fsort"><option value="">Newest first</option><option value="old">Oldest first</option><option value="author">Author</option><option value="year">Year of the paper</option><option value="cat">Category</option></select></label>
       </div>
       <div class="bar"><p id="count"></p><button id="copyall">Copy with citations</button><button id="xlsx" class="main">Export to Excel</button></div>
       <div id="loose"></div>
@@ -60,6 +60,8 @@
     <h2>Search papers</h2>
     <form id="sform" class="tools"><label class="grow">Topic, title, author or DOI<input id="sfq" type="search" placeholder="GSP+ utilisation Uzbekistan agri-food"></label><label>Sort by<select id="sfsort"><option value="">Best match</option><option value="cited_by_count">Most cited</option><option value="publication_date">Newest</option></select></label><label>From year<input id="sffrom" inputmode="numeric" maxlength="4" placeholder="2015"></label><button class="main">Search</button><a class="btn" id="ebsearch" href="https://search.ebscohost.com/" target="_blank" rel="noopener">Search on EBSCO</a></form>
     <label class="chk"><input id="sfoa" type="checkbox"> Only papers with a free full text</label>
+    <details class="mini" id="sffil"><summary>More filters: Q level, points, type, field <span id="sfn"></span></summary><div id="sfgrid"></div></details>
+    <div id="sfon"></div>
     <p id="shelp" class="hint"></p>
     <details class="mini"><summary>Your university's EBSCO link</summary><p>Open EBSCO the way you always do from your library's page, sign in, copy the address of the search page and paste it here once. "Search on EBSCO" then opens your university's EBSCO with your words filled in. You sign in there, never here.</p><label class="field">EBSCO link<input id="eblink" type="url" autocomplete="off" placeholder="https://"></label></details>
     <div id="foryou"></div>
@@ -88,8 +90,9 @@
 
   <section id="v-library" class="view pad" hidden>
     <div class="bar"><div><h2>Library</h2><p id="lline"></p></div>
-      <button id="addref">Add by hand</button><label class="btn main">Import from Zotero<input id="zot" type="file" accept=".json,.ris,.bib,.txt" hidden></label></div>
+      <button id="addref">Add by hand</button><button id="zget" class="main">Import from Zotero</button><label class="btn" id="zfile"><span>From a file</span><input id="zot" type="file" accept=".json,.ris,.bib,.txt" hidden></label></div>
     <div id="zhelp"></div>
+    <div id="twins"></div>
     <div id="toread" hidden><h3>To read</h3><p id="tline" class="hint"></p><form id="tform" class="tools"><label class="grow">Add any paper<input id="tq" autocomplete="off" placeholder="Paste a DOI, a link or a title"></label><button>Add</button></form><div id="tpick" class="opts" aria-live="polite"></div><div id="tlist"></div></div>
     <div class="tools"><label class="grow">Search the library<input id="lq" type="search" placeholder="Title, author, year"></label></div>
     <div id="llist"></div>
@@ -106,9 +109,9 @@
     <label class="field">Remind me to back up<select id="remind"><option value="0">Never</option><option value="1">Every day</option><option value="7">Every week</option><option value="30">Every month</option></select></label>
     <p class="hint">To keep it in OneDrive, choose your OneDrive folder when the file saves, or share it to the OneDrive app on the tablet. The file holds passages, categories, references, words, drafts, highlights and handwriting. PDFs are not in it, so keep those in Zotero.</p>
     <div id="driveonly"><h2>Automatic backup</h2>
-    <p>OneDrive does not let this page save files by itself. Google Drive does. When this is on, a new dated copy goes to your own Google Drive the next time you open the page after the chosen time has passed.</p>
-    <div class="bar left"><label class="field" style="margin:0">Back up to Google Drive<select id="drive"><option value="0">Off</option><option value="1">Every day</option><option value="7">Every week</option></select></label><button id="drivenow">Back up to Drive now</button></div>
-    <p id="driveline"></p></div>
+    <p id="drivetext">OneDrive does not let this page save files by itself. Google Drive does. When this is on, a new dated copy goes to your own Google Drive the next time you open the page after the chosen time has passed.</p>
+    <div id="drivectl"><div class="bar left"><label class="field" style="margin:0">Back up to Google Drive<select id="drive"><option value="0">Off</option><option value="1">Every day</option><option value="7">Every week</option></select></label><button id="drivenow">Back up to Drive now</button></div>
+    <p id="driveline" role="status"></p></div><div id="gbox"></div></div>
     <div id="conn"></div>
     <h2>Journal lists</h2>
     <div id="jlists"></div>
@@ -129,6 +132,9 @@
 <script src="live.js"></script>
 <script src="related.js"></script>
 <script src="ranks.js"></script>
+<script src="filters.js"></script>
+<script src="twins.js"></script>
+<script src="drive.js"></script>
 <script src="terms.js"></script>
 <script src="glossary.js"></script>
 <script src="own.js"></script>

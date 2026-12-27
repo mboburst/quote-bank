@@ -1,6 +1,7 @@
 // Writes a .docx whose citations are real Zotero fields: in Word, Zotero > Refresh recognises them.
 import { get, settings } from './store.js';
-import { apaParts, citeText, sortKey, suffixes, toCsl } from './refs.js';
+import { toCsl } from './refs.js';
+import { citeText, context, listTitle, ordered, refParts, who } from './styles.js';
 import { sanitize } from './util.js';
 import { omml } from './tex.js';
 import { grid } from './table.js';
@@ -11,16 +12,16 @@ const x = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''
 const run = (t, f = {}) => t ? `<w:r>${f.b || f.i || f.s || f.u || f.va || f.link ? `<w:rPr>${f.b ? '<w:b/>' : ''}${f.i ? '<w:i/>' : ''}${f.s ? '<w:strike/>' : ''}${f.link ? '<w:color w:val="0B7285"/>' : ''}${f.link || f.u ? '<w:u w:val="single"/>' : ''}${f.va ? `<w:vertAlign w:val="${f.va}"/>` : ''}</w:rPr>` : ''}${t.split('\n').map(l => `<w:t xml:space="preserve">${x(l)}</w:t>`).join('<w:br/>')}</w:r>` : '';
 const fld = t => `<w:r><w:fldChar w:fldCharType="${t}"/></w:r>`;
 
-export function buildDocx(title, html) {
+export function buildDocx(title, html, style) {
   const root = sanitize(html), cited = new Map(), rels = [], media = [], notes = [], nums1 = numberOf(root), uid = settings().zuid;
   for (const c of root.querySelectorAll('span.cite')) for (const id of (c.dataset.refs || '').split(' ')) { const r = get('refs', id); if (r) cited.set(id, r); }
-  const sfx = suffixes([...cited.values()]);
+  const ctx = context([...cited.values()], style);
   // sources that are not in Zotero carry their own details, which Zotero uses for the citation and the list
   const key8 = s => { let n = 2166136261, o = ''; for (let i = 0; i < 8; i++) { for (const c of s + i) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0; o += '23456789ABCDEFGHIJKLMNPQRSTUVWXYZ'[n % 33]; } return o; }, uri = r => r.zk && uid ? `http://zotero.org/users/${uid}/items/${r.zk}` : `http://zotero.org/users/local/quotebnk/items/${key8(r.id)}`;
   const cite = c => {
     const refs = (c.dataset.refs || '').split(' ').map(id => get('refs', id)).filter(Boolean); if (!refs.length) return run(c.textContent);
-    const yearOnly = c.dataset.mode === 'y', narrative = (yearOnly || c.dataset.mode === 'n') && refs.length === 1, text = citeText(refs, narrative ? 'n' : 'p', c.dataset.loc, sfx);
-    let lead = '', shown = text; if (narrative) { const k = text.indexOf(' ('); lead = yearOnly ? '' : text.slice(0, k + 1); shown = text.slice(k + 1); }
+    const yearOnly = c.dataset.mode === 'y', bare = ctx.style === 'mla' && !yearOnly && !c.dataset.loc, narrative = (yearOnly || c.dataset.mode === 'n') && refs.length === 1 && !bare; // MLA without a page shows only the name
+    const lead = narrative && !yearOnly ? who(refs[0], ctx.style, 'and') + ' ' : '', shown = narrative ? citeText(refs, 'y', c.dataset.loc, ctx) : citeText(refs, bare ? c.dataset.mode : refs.length > 1 && c.dataset.mode === 'n' ? 'n' : 'p', c.dataset.loc, ctx);
     const code = { citationID: Math.random().toString(36).slice(2, 10), properties: { formattedCitation: shown, plainCitation: shown, noteIndex: 0 }, citationItems: refs.map(r => ({ id: r.zk || r.id, uris: [uri(r)], itemData: toCsl(r), ...(c.dataset.loc && r === refs.at(-1) && { locator: c.dataset.loc.replace(/^pp?\.\s*/, ''), label: 'page' }), ...(narrative && { 'suppress-author': true }) })), schema: 'https://github.com/citation-style-language/schema/raw/master/csl-citation.json' };
     return run(lead) + fld('begin') + `<w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_ITEM CSL_CITATION ${x(JSON.stringify(code))} </w:instrText></w:r>` + fld('separate') + run(shown) + fld('end');
   };
@@ -70,7 +71,7 @@ export function buildDocx(title, html) {
   };
   for (const c of root.querySelectorAll('qb-chart')) { const sp = c.spec, im = document.createElement('img'); if (sp) { im.src = png(sp); im.alt = spoken(sp); } c.replaceWith(im); }
   let body = p(run(title), 'Title') + [...root.childNodes].map(block).join('');
-  if (cited.size) { const l = [...cited.values()].sort((a, b) => sortKey(a).localeCompare(sortKey(b))), open = fld('begin') + `<w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL ${x('{"uncited":[],"omitted":[],"custom":[]}')} CSL_BIBLIOGRAPHY </w:instrText></w:r>` + fld('separate'); body += p(run('References'), 'Heading1') + l.map((r, i) => p((i ? '' : open) + apaParts(r, sfx[r.id]).map(q => run(q.t, q)).join('') + (i === l.length - 1 ? fld('end') : ''), 'Bibliography')).join(''); }
+  if (cited.size) { const l = ordered([...cited.values()], ctx), open = fld('begin') + `<w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL ${x('{"uncited":[],"omitted":[],"custom":[]}')} CSL_BIBLIOGRAPHY </w:instrText></w:r>` + fld('separate'); body += p(run(listTitle(ctx.style)), 'Heading1') + l.map((r, i) => p((i ? '' : open) + refParts(r, ctx).map(q => run(q.t, q)).join('') + (i === l.length - 1 ? fld('end') : ''), 'Bibliography')).join(''); }
   const NS = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
   const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', PK = 'http://schemas.openxmlformats.org/package/2006/', OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/', MT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
   const st = (id, name, ppr, rpr, base = 'Normal') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${id === 'Normal' ? '' : `<w:basedOn w:val="${base}"/>`}<w:qFormat/><w:pPr>${ppr}</w:pPr><w:rPr>${rpr}</w:rPr></w:style>`;

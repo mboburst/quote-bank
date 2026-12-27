@@ -150,12 +150,12 @@ export function sanitize(html) {
 export const toast = (msg, { action, onaction } = {}) => window.QB.toast(msg, action, onaction);
 
 /** Opens a dialog. build(close) returns the body. Resolves with the value given to close(). */
-export function dialog(title, build, { wide } = {}) {
+export function dialog(title, build, { wide, top } = {}) {
   return new Promise(resolve => {
     let value;
     const close = v => { value = v; d.close(); };
     const d = h('dialog.desk', { class: wide ? 'wide' : '' },
-      h('header', h('h2', title), h('button.icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => close() }, icon('x'))));
+      h('header', h('h2', title), top, h('button.icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => close() }, icon('x'))));
     d.append(h('div.dlg-body', build(close)));
     d.addEventListener('close', () => { d.remove(); resolve(value); });
     d.addEventListener('mousedown', e => { if (e.target === d) close(); });

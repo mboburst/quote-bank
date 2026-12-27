@@ -1,4 +1,4 @@
-// References: APA 7 formatting, CSL conversion, Zotero Web API, and links between notes and drafts.
+// References: APA 7 formatting (other styles are in styles.js), CSL conversion, Zotero Web API, and links between notes and drafts.
 import { all, addRefs } from './store.js';
 import { sanitize, words } from './util.js';
 
@@ -20,12 +20,6 @@ const fullNames = r => {
 const dot = s => !s ? '' : /[.?!…]$/.test(s) ? s : s + '.';
 const doiUrl = r => r.doi ? 'https://doi.org/' + r.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '') : r.url || '';
 
-/** Letters for sources with the same author and year (2020a, 2020b). */
-export function suffixes(refs) {
-  const by = {}, out = {}; for (const r of refs) (by[who(r) + year(r)] ||= []).push(r);
-  for (const g of Object.values(by)) if (g.length > 1) g.sort((a, b) => (a.title || '').localeCompare(b.title || '')).forEach((r, i) => { out[r.id] = (r.year ? '' : '-') + String.fromCharCode(97 + i); });
-  return out;
-}
 export const sortKey = r => `${authors(r).map(last).join(' ') || r.title} ${r.year || ''} ${r.title}`.toLowerCase();
 
 /** APA reference as [{t, i}] parts, so it can become HTML, plain text or Word. */
@@ -45,7 +39,7 @@ export const apaText = (r, s) => apaParts(r, s).map(p => p.t).join('').trim();
 export const label = r => `${who(r)}, ${year(r)}`;
 
 /** In-text citation. mode 'n' = Balassa (1965), otherwise (Balassa, 1965). */
-export function citeText(refs, mode, loc, sfx = {}) {
+export function apaCite(refs, mode, loc, sfx = {}) {
   if (!refs.length) return '(missing source)';
   const l = loc ? `, ${loc}` : '';
   if (mode === 'n') return refs.map((r, i) => `${who(r, 'and')} (${year(r)}${sfx[r.id] || ''}${i === refs.length - 1 ? l : ''})`).join('; ');

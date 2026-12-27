@@ -1,8 +1,10 @@
 import { h, add, btn, icon, dialog, confirmBox, toast, pickFile, plural, saveFile, slug, today, fmt, iso, debounce, clear, sanitize, settle, words, dropzone } from './util.js';
 import { all, get, put, del, settings, saveSettings, secrets } from './store.js';
-import { who, year, apaParts, notesOf, KINDS, search, citeText, suffixes, sortKey, related, fromCsl, upsertRefs, wordCount } from './refs.js';
+import { who, year, notesOf, KINDS, search, related, fromCsl, upsertRefs, wordCount } from './refs.js';
 import { localCheck, languageTool, coach, coachForChat, dedupe, CATS, PHRASES } from './check.js';
 import { readFile, toHtml } from './docs.js';
+import { STYLES, EXAMPLE, citeText, context, listTitle, ordered, refParts } from './styles.js';
+import { drawDrafts, newDraft, progress, styleForThesis, styleSelect } from './drafts.js';
 import { buildDocx } from './docxout.js';
 import { buildLatex, latexZip } from './latex.js';
 import { loadTex, paintMath, mathSpan, splitTex, isMoney, texError, draw } from './tex.js';
@@ -15,14 +17,12 @@ import { SECTIONS, kindOfHeading, findMoves } from './structure.js';
 import { drawJournals } from './journals.js';
 const Q = window.QB;
 
-const KIND = { article: 'Drafts' };
-
 export default function (root) {
   const docs = all('docs').sort((a, b) => b.u - a.u), fixes = all('corrections');
-  add(root, [h('div.page', h('h2', 'Writing'), h('div.row', btn('Import a Word file', async () => importDocs(await pickFile('.docx,.txt,.md')), { ico: 'upload' }), window.quickNote && btn('Quick note', () => window.quickNote(), { ico: 'note' }), btn('New draft', async () => { const d = await put('docs', { title: 'Untitled draft', html: '', kind: 'article', created: Date.now() }); nav('doc', d.id); }, { ico: 'plus', cls: 'primary' })))]);
+  add(root, [h('div.page', h('h2', 'Writing'), h('div.row', btn('Import a Word file', async () => importDocs(await pickFile('.docx,.txt,.md')), { ico: 'upload' }), window.quickNote && btn('Quick note', () => window.quickNote(), { ico: 'note' }), btn('New draft', newDraft, { ico: 'plus', cls: 'primary' })))]);
   const main = dropzone(h('div.col-main'), importDocs), side = h('aside.col-side');
   if (!docs.length) add(main, h('div.empty', h('h2', 'No drafts yet'), h('p', 'Start with a short paragraph, or import a Word file. Zotero citations in the file are recognised.')));
-  for (const [k, l] of Object.entries(KIND)) { const g = docs.filter(d => (d.kind || 'article') === k); if (g.length) add(main, h('section.sec', g.map(d => h('button.dayrow', { type: 'button', onclick: () => nav('doc', d.id) }, h('span.grow', d.title), h('span.small', plural(wordCount(d.html), 'word')), h('span.small.when', fmt(iso(new Date(d.u)))))))); }
+  drawDrafts(main);
   const top = {}; for (const c of fixes) (top[c.msg] ||= []).push(c);
   add(side, [h('section.card', h('h3', 'Your mistake notebook'), fixes.length ? [h('p.small', 'Corrections you accepted, most frequent first. Read them before you write.'), h('ul.plain.fixlist', Object.entries(top).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(([m, l]) => { const c = l.at(-1); return h('li', h('strong', m), l.length > 1 && h('span.small', ` ×${l.length}`), h('p', h('del', c.before), ' ', h('ins', c.after || '(removed)')), c.why && h('p.small', c.why)); }))] : h('p.small', 'When you accept a suggestion, the correction is kept here so you can learn from it.'))]);
   add(root, h('div.cols', main, side));
@@ -87,12 +87,15 @@ export function docPage(root, id) {
   }
 
   /* citations */
+  let ctx = context([], doc.style);
+  /** Another citation style for the whole draft: the text, the list and every export follow. */
+  function setStyle(v) { doc = { ...doc, style: v }; put('docs', doc); if (doc.th) styleForThesis(doc.th.id, v, id); refresh(); keepCaret(); drawPanel(); toast(`Citations are now in ${STYLES[v]}${doc.th ? ', in all chapters' : ''}.`); }
   const cites = () => [...ed.querySelectorAll('span.cite')], citedIds = () => [...new Set(cites().flatMap(c => (c.dataset.refs || '').split(' ')))];
   function refresh() {
-    const refs = citedIds().map(i => get('refs', i)).filter(Boolean), sfx = suffixes(refs);
-    for (const c of cites()) { const rs = (c.dataset.refs || '').split(' ').map(i => get('refs', i)).filter(Boolean); if (!rs.length) continue; const t = c.dataset.mode === 'y' ? `(${year(rs[0])}${sfx[rs[0].id] || ''}${c.dataset.loc ? ', ' + c.dataset.loc : ''})` : citeText(rs, c.dataset.mode, c.dataset.loc, sfx); if (c.textContent !== t) c.textContent = t; }
+    const refs = citedIds().map(i => get('refs', i)).filter(Boolean), sfx = ctx = context(refs, doc.style);
+    for (const c of cites()) { const rs = (c.dataset.refs || '').split(' ').map(i => get('refs', i)).filter(Boolean); if (!rs.length) continue; const t = citeText(rs, c.dataset.mode, c.dataset.loc, sfx); if (c.textContent !== t) c.textContent = t; }
     let n = 0; const notes = [...ed.querySelectorAll('.fn')]; for (const c of notes) { const k = String(++n); if (c.textContent !== k) c.textContent = k; c.title = c.dataset.note; }
-    clear(bib); if (n) add(bib, h('div.fnotes', notes.map((c, i) => h('p', { onclick: () => c.click() }, h('sup', String(i + 1)), ' ' + c.dataset.note)))); if (refs.length) add(bib, [h('h2', 'References'), refs.sort((a, b) => sortKey(a).localeCompare(sortKey(b))).map(r => h('p', { data: { ref: r.id }, title: 'Go to where you cite this', onclick: () => goCite(r.id) }, apaParts(r, sfx[r.id]).map(p => p.i ? h('i', p.t) : p.t)))]);
+    clear(bib); if (n) add(bib, h('div.fnotes', notes.map((c, i) => h('p', { onclick: () => c.click() }, h('sup', String(i + 1)), ' ' + c.dataset.note)))); if (refs.length) add(bib, [h('h2', listTitle(sfx.style)), ordered(refs, sfx).map(r => h('p', { data: { ref: r.id }, title: 'Go to where you cite this', onclick: () => goCite(r.id) }, refParts(r, sfx).map(p => p.i ? h('i', p.t) : p.t)))]);
     if (tab === 'ref') drawPanel();
   }
   /** Jumps between the places that cite one source. */
@@ -108,10 +111,10 @@ export function docPage(root, id) {
     return dialog('Cite a source', close => {
       const quotes = () => { const w = q.value.toLowerCase().split(/\s+/).filter(Boolean), l = all('notes').filter(n => get('refs', n.refId)); return (w.length ? l.filter(n => { const r = get('refs', n.refId), t = `${n.text} ${n.comment} ${who(r)} ${r.year}`.toLowerCase(); return w.every(x => t.includes(x)); }) : l.filter(n => sugg.some(r => r.id === n.refId))).slice(0, 8); };
       const done = () => { if (!sel.size && !shown[cur]) { const n = quotes()[0]; if (n) close({ quote: n }); return; } if (!sel.size && shown[cur]) sel.add(shown[cur].id); close([...sel]); };
-      const draw = () => { shown = q.value.trim() ? search(q.value).slice(0, 40) : [...new Set([...chosen.map(i => get('refs', i)), ...sugg, ...citedIds().map(i => get('refs', i)), ...all('refs').sort((a, b) => b.u - a.u)])].filter(Boolean).slice(0, 30); cur = Math.min(cur, Math.max(0, shown.length - 1)); clear(list); const qs = quotes(); add(list, (shown.length || !qs.length) && (shown.length ? shown.map((r, i) => h('button.pick', { type: 'button', role: 'option', 'aria-selected': String(sel.has(r.id)), class: i === cur ? 'cur' : '', onclick: () => { sel.has(r.id) ? sel.delete(r.id) : sel.add(r.id); cur = i; draw(); } }, h('strong', `${who(r)} (${year(r)})`), h('span', r.title), sugg.includes(r) && !q.value && h('span.tag', 'fits this paragraph'), notesOf(r.id).length > 0 && h('span.tag', plural(notesOf(r.id).length, 'note')))) : h('p.small', 'No source found. Add it in the Library first.')), qs.length > 0 && [h('p.small', 'From your saved passages'), qs.map(n => h('button.pick', { type: 'button', onclick: () => close({ quote: n }) }, h('span', n.text.length > 170 ? n.text.slice(0, 168) + '…' : n.text), h('span.tag', citeText([get('refs', n.refId)].filter(Boolean), 'p', n.page && 'p. ' + n.page))))]); list.querySelector('.cur')?.scrollIntoView({ block: 'nearest' }); };
+      const draw = () => { shown = q.value.trim() ? search(q.value).slice(0, 40) : [...new Set([...chosen, ...sugg.map(r => r.id), ...citedIds(), ...all('refs').sort((a, b) => b.u - a.u).map(r => r.id)])].map(i => get('refs', i)).filter(Boolean).slice(0, 30); cur = Math.min(cur, Math.max(0, shown.length - 1)); clear(list); const qs = quotes(); add(list, (shown.length || !qs.length) && (shown.length ? shown.map((r, i) => h('button.pick', { type: 'button', role: 'option', 'aria-selected': String(sel.has(r.id)), class: i === cur ? 'cur' : '', onclick: () => { sel.has(r.id) ? sel.delete(r.id) : sel.add(r.id); cur = i; draw(); } }, h('strong', `${who(r)} (${year(r)})`), h('span', r.title), !q.value && sugg.some(x => x.id === r.id) && h('span.tag', 'fits this paragraph'), notesOf(r.id).length > 0 && h('span.tag', plural(notesOf(r.id).length, 'note')))) : h('p.small', 'No source found. Add it in the Library first.')), qs.length > 0 && [h('p.small', 'From your saved passages'), qs.map(n => h('button.pick', { type: 'button', onclick: () => close({ quote: n }) }, h('span', n.text.length > 170 ? n.text.slice(0, 168) + '…' : n.text), h('span.tag', citeText([get('refs', n.refId)].filter(Boolean), 'p', n.page && 'p. ' + n.page))))]); list.querySelector('.cur')?.scrollIntoView({ block: 'nearest' }); };
       q.addEventListener('input', () => { cur = 0; draw(); }); q.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = Math.max(0, Math.min(shown.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1))); draw(); } if (e.key === 'Enter') { e.preventDefault(); done(); } }); draw();
       return [q, list, h('div.row.end', h('span.small.grow', 'Click several sources to cite them together.'), btn('Insert', done, { cls: 'primary' }))];
-    });
+    }, { top: h('label.stylepick', { title: 'Citation style of this draft' }, styleSelect(doc.style, setStyle)) });
   }
   const paraAt = node => { let n = node?.nodeType === 3 ? node.parentElement : node; return n && ed.contains(n) ? n.closest('p,li,td,th,caption,figcaption,blockquote,h1,h2,h3,h4') : null; };
   const keepText = () => paraAt(caret?.startContainer)?.textContent || '';
@@ -127,7 +130,7 @@ export function docPage(root, id) {
   }
   ed.addEventListener('click', e => { const c = e.target.closest('.cite'); if (!c) return; picked = c; tab = 'ref'; root.classList.add('showp'); drawPanel(); panel.querySelector('.bibrow.on')?.scrollIntoView({ block: 'nearest' }); });
   async function editCite(c) {
-    const ids = (c.dataset.refs || '').split(' '), loc = h('input', { value: c.dataset.loc || '', placeholder: 'p. 99' }), mode = h('select', [['', '(Author, 2020)'], ['n', 'Author (2020)'], ['y', '(2020), year only']].map(([v, l]) => h('option', { value: v, selected: (c.dataset.mode || '') === v }, l)));
+    const ids = (c.dataset.refs || '').split(' '), loc = h('input', { value: c.dataset.loc || '', placeholder: 'p. 99' }), mode = h('select', ['', 'n', 'y'].map(v => [v, citeText(ids.map(i => get('refs', i)).filter(Boolean), v, '', ctx) + (v === 'y' ? ', without the name' : '')]).map(([v, l]) => h('option', { value: v, selected: (c.dataset.mode || '') === v }, l)));
     const r = await dialog('Citation', close => [h('ul.plain', ids.map(i => get('refs', i)).filter(Boolean).map(r => h('li', h('strong', `${who(r)} (${year(r)})`), h('p.small', r.title), notesOf(r.id).slice(0, 3).map(n => h('p.small.quoteline', n.text.slice(0, 180)))))), h('div.two', h('label', 'Form', mode), h('label', 'Page', loc)), h('div.row', btn('Remove', () => close('del'), {}), btn('Change sources', () => close('refs'), {}), h('span.grow'), btn('Save', () => close('ok'), { cls: 'primary' }))]);
     if (r === 'del') c.remove(); if (r === 'refs') { const n = await pickRefs(ids); if (n?.length) c.dataset.refs = n.join(' '); }
     if (r === 'ok') { mode.value ? c.dataset.mode = mode.value : delete c.dataset.mode; loc.value.trim() ? c.dataset.loc = loc.value.trim() : delete c.dataset.loc; } if (r) { if (r === 'del') picked = null; refresh(); changed(); drawPanel(); }
@@ -168,7 +171,7 @@ export function docPage(root, id) {
   ed.addEventListener('beforeinput', dollar);
   ed.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && e.data?.length > 1 && e.data.includes('$') && splitTex(e.data).some(x => x.tex)) { e.preventDefault(); putTex(e.data); refresh(); changed(); } });
   function latex() {
-    save(); const p = buildLatex(title.value, ed.innerHTML.replace(/\u200b/g, '')), name = slug(title.value);
+    save(); const p = buildLatex(title.value, ed.innerHTML.replace(/\u200b/g, ''), doc.style), name = slug(title.value);
     // on the website the page has its own LaTeX; elsewhere the code goes to Overleaf
     if (window.QB.net && window.Worker && window.DecompressionStream) return import('./compile.js').then(m => m.openCompiler(p, { id, title: title.value, name }));
     dialog('LaTeX version of this draft', close => [h('p', 'Your headings, tables, formulas and Zotero citations are written as LaTeX. To get a finished PDF, open ', h('a', { href: 'https://www.overleaf.com/project', target: '_blank', rel: 'noopener' }, 'Overleaf'), ', choose New Project, then Upload Project, and pick the downloaded file.'),
@@ -177,7 +180,7 @@ export function docPage(root, id) {
   }
   async function word() {
     save(); let plain = false; if (ed.querySelector('.math')) await loadTex().catch(() => { plain = true; });
-    saveFile(slug(title.value) + '.docx', buildDocx(title.value, ed.innerHTML.replace(/\u200b/g, ''))); toast(plain ? 'Saved as Word. Without internet the formulas stayed as LaTeX code.' : 'Saved as Word. In Word, click Zotero, then Refresh, to manage the citations.');
+    saveFile(slug(title.value) + '.docx', buildDocx(title.value, ed.innerHTML.replace(/\u200b/g, ''), doc.style)); toast(plain ? 'Saved as Word. Without internet the formulas stayed as LaTeX code.' : 'Saved as Word. In Word, click Zotero, then Refresh, to manage the citations. If Zotero asks for a style, choose ' + STYLES[doc.style || 'apa'] + '.');
   }
 
   /* saving and word log */
@@ -203,7 +206,7 @@ export function docPage(root, id) {
   }
   ed.addEventListener('beforeinput', e => { if (/^history/.test(e.inputType)) { e.preventDefault(); step(e.inputType === 'historyUndo' ? -1 : 1); } });
   const saveSoon = debounce(save, 700), checkSoon = debounce(() => !dead && local(), 1100), sourcesSoon = debounce(() => !dead && (tab === 'src' || (tab === 'plan' && !panel.contains(document.activeElement))) && drawPanel(), 900);
-  const counter = () => { const n = count1(map()), d = get('wlog', today())?.docs?.[id]; count.textContent = `${plural(n, 'word')}${doc.goal ? ` of ${doc.goal.toLocaleString('en-GB')}` : ''}, ${Math.max(0, n - (d?.s ?? w0))} new today`; count.style.setProperty('--done', doc.goal ? Math.min(100, n / doc.goal * 100) + '%' : '0%'); };
+  const counter = () => { const n = count1(map()), d = get('wlog', today())?.docs?.[id]; const q = progress(doc, n); count.classList.toggle('over', !!q.over); count.textContent = `${plural(n, 'word')}${q.over ? ', ' : ' '}${q.text}`.trimEnd() + `, ${Math.max(0, n - (d?.s ?? w0))} new today`; count.style.setProperty('--done', q.done + '%'); };
   function changed() { saved.textContent = 'Saving…'; saveSoon(); checkSoon(); counter(); sourcesSoon(); paintAll(); clearTimeout(snapT); snapT = setTimeout(() => !dead && snap(), 450); }
   const paintAll = () => paintMath(ed).catch(e => { if (!offline) toast(e.message, { bad: true }); offline = true; }); let offline;
   ed.addEventListener('input', () => { settle(ed); changed(); if (!pad && (PU.paras.size || FX.list.length)) { PU.paras.clear(); FX.list = []; tint(); } });
@@ -267,14 +270,15 @@ export function docPage(root, id) {
   }
   /** The bibliography, built while you write. */
   function drawBib() {
-    const refs = citedIds().map(i => get('refs', i)).filter(Boolean), sfx = suffixes(refs); refs.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+    const refs = citedIds().map(i => get('refs', i)).filter(Boolean), sfx = ctx;
     if (picked && !ed.contains(picked)) picked = null; const on = new Set((picked?.dataset.refs || '').split(' '));
     add(panel, [picked && h('div.row.wrap', btn('Edit this citation', () => editCite(picked), { cls: 'small' }), btn('Back to the text', () => { const c = picked; goCite('', c); }, { cls: 'small' })),
       h('p.small', refs.length ? `${plural(refs.length, 'source')} cited so far. The list builds itself while you write, and goes into the Word file.` : 'Your bibliography builds itself here. Type @ in the text to cite the first source.'),
-      refs.map(r => { const n = citing(r.id).length, miss = [!r.creators.length && 'authors', !r.year && 'year', !r.venue && !r.publisher && 'journal or publisher'].filter(Boolean);
-        return h('article.bibrow', { class: on.has(r.id) ? 'on' : '' }, h('p', apaParts(r, sfx[r.id]).map(p => p.i ? h('i', p.t) : p.t)), miss.length > 0 && h('p.small.miss', 'Missing: ' + miss.join(', ')),
+      h('label.stylepick', 'Citation style', styleSelect(doc.style, setStyle)),
+      ordered(refs, sfx).map(r => { const n = citing(r.id).length, miss = [!r.creators.length && 'authors', !r.year && 'year', !r.venue && !r.publisher && 'journal or publisher'].filter(Boolean);
+        return h('article.bibrow', { class: on.has(r.id) ? 'on' : '' }, h('p', refParts(r, sfx).map(p => p.i ? h('i', p.t) : p.t)), miss.length > 0 && h('p.small.miss', 'Missing: ' + miss.join(', ')),
           h('div.row.wrap', h('button.link.small', { type: 'button', onclick: () => goCite(r.id) }, n > 1 ? `Cited ${n} times, next` : 'Go to the text'), Q.hasPdf(r.id) && h('button.link.small', { type: 'button', onclick: () => Q.openRef(r.id) }, 'Open PDF'), h('button.link.small', { type: 'button', onclick: () => Q.editRef(r.id).then(() => !dead && refresh()) }, miss.length ? 'Complete it' : 'Correct it'))); }),
-      refs.length > 0 && btn('Copy the bibliography', () => { navigator.clipboard.writeText(refs.map(r => apaParts(r, sfx[r.id]).map(p => p.t).join('').trim()).join('\n')).then(() => toast('Copied.')); }, { cls: 'small' })]);
+      refs.length > 0 && btn('Copy the bibliography', () => { navigator.clipboard.writeText(ordered(refs, sfx).map(r => refParts(r, sfx).map(p => p.t).join('').trim()).join('\n')).then(() => toast('Copied.')); }, { cls: 'small' })]);
   }
   function putPhrase(p) { restoreCaret(); const s = getSelection(), n = s.anchorNode, before = n?.nodeType === 3 ? n.data.slice(0, s.anchorOffset).replace(/\u200b/g, '') : ''; document.execCommand('insertText', false, (before && !/[\s(“]$/.test(before) ? ' ' : '') + p + ' '); }
   /** Which section the cursor is in, and which parts of it are already written. */
@@ -406,13 +410,13 @@ export function docPage(root, id) {
     save(); const p = settings().pdf || {}, sel = (v, l) => h('select', l.map(([k, t]) => h('option', { value: k, selected: String(v) === String(k) }, t))), gap = sel(p.gap || 1.5, [[1.15, 'Single'], [1.5, 'One and a half'], [2, 'Double']]), size = sel(p.size || 12, [[11, '11'], [12, '12']]), name = h('input', { value: p.author ?? settings().name, placeholder: 'Leave empty for a blind review' }), lines = h('input', { type: 'checkbox', checked: !!p.lines }), msg = h('p.small', { role: 'status' });
     dialog('Save as PDF', close => { const b = btn('Save PDF', async () => {
       const o = { gap: +gap.value, size: +size.value, author: name.value.trim(), lines: lines.checked }; b.disabled = true; msg.textContent = 'Making the PDF…'; saveSettings({ pdf: o });
-      try { const { buildPdf } = await import('./pdfout.js'), r = await buildPdf(title.value.trim(), clean(), refList(), { ...o, tell: (i, n) => { msg.textContent = `Making the PDF, page ${i} of ${n}…`; } }); close(); if (await saveFile(slug(title.value) + '.pdf', r.data) !== false) toast(`Saved as PDF, ${plural(r.pages, 'page')}.`); }
+      try { const { buildPdf } = await import('./pdfout.js'), r = await buildPdf(title.value.trim(), clean(), refList(), { ...o, list: listTitle(ctx.style), tell: (i, n) => { msg.textContent = `Making the PDF, page ${i} of ${n}…`; } }); close(); if (await saveFile(slug(title.value) + '.pdf', r.data) !== false) toast(`Saved as PDF, ${plural(r.pages, 'page')}.`); }
       catch (e) { console.error(e); b.disabled = false; msg.textContent = 'The PDF could not be made. Check the internet connection and try again.'; } }, { ico: 'download', cls: 'primary' });
       return [h('div.two', h('label', 'Space between lines', gap), h('label', 'Letter size', size)), h('label', 'Your name under the title', name), h('label.check', lines, ' Number the lines, as some journals ask'), msg, h('div.row.end', b)]; });
   }
-  async function plain(kind) { save(); const m = await import('./textout.js'), refs = refList().map(p => p.textContent.trim()), t = kind === 'md' ? m.toMarkdown(title.value, clean(), refs) : m.toText(title.value, clean(), refs); if (await saveFile(`${slug(title.value)}.${kind}`, t) !== false) toast('Saved.'); }
-  async function copyAll() { const box = h('div', h('h1', title.value), [...sanitize(clean()).childNodes], refList().length > 0 && h('h2', 'References'), refList().map(p => h('p', p.textContent))); for (const c of box.querySelectorAll('qb-chart')) { const sp = c.spec; c.replaceWith(sp ? h('img', { src: png(sp), alt: spoken(sp), width: 600 }) : ''); } for (const m of box.querySelectorAll('.math')) m.removeAttribute('contenteditable'); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([box.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([box.textContent], { type: 'text/plain' }) })]); toast('Copied with its format. Paste it into Word or an email.'); } catch { toast('Copying is blocked here. Save it as Word instead.'); } }
-  const moreMenu = close => [...(innerWidth < 480 ? [['tex', 'LaTeX', latex]] : []), ['copy', 'Copy the whole text', copyAll], ['text', 'Save as plain text', () => plain('txt')], ['text', 'Save as Markdown', () => plain('md')], ['twin', 'Make a second copy of this draft', async () => { save(); const { id: _, u: __, ...d } = doc, n = await put('docs', { ...d, title: d.title + ' (copy)', created: Date.now() }); nav('doc', n.id); toast('This is the copy now.'); }], ['trash', 'Delete this draft', async () => { if (await confirmBox('Delete this draft?', `"${doc.title}" will be removed. This cannot be undone.`, 'Delete draft', true)) { dead = true; await del('docs', id); nav('list'); } }]].map(([i, l, f]) => h('button.item', { type: 'button', onclick: () => { close(); f(); } }, icon(i), h('span', l)));
+  async function plain(kind) { save(); const m = await import('./textout.js'), refs = refList().map(p => p.textContent.trim()), t = kind === 'md' ? m.toMarkdown(title.value, clean(), refs, listTitle(ctx.style)) : m.toText(title.value, clean(), refs, listTitle(ctx.style)); if (await saveFile(`${slug(title.value)}.${kind}`, t) !== false) toast('Saved.'); }
+  async function copyAll() { const box = h('div', h('h1', title.value), [...sanitize(clean()).childNodes], refList().length > 0 && h('h2', listTitle(ctx.style)), refList().map(p => h('p', p.textContent))); for (const c of box.querySelectorAll('qb-chart')) { const sp = c.spec; c.replaceWith(sp ? h('img', { src: png(sp), alt: spoken(sp), width: 600 }) : ''); } for (const m of box.querySelectorAll('.math')) m.removeAttribute('contenteditable'); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([box.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([box.textContent], { type: 'text/plain' }) })]); toast('Copied with its format. Paste it into Word or an email.'); } catch { toast('Copying is blocked here. Save it as Word instead.'); } }
+  const moreMenu = close => [...(innerWidth < 480 ? [['tex', 'LaTeX', latex]] : []), ['copy', 'Copy the whole text', copyAll], ['text', 'Save as plain text', () => plain('txt')], ['text', 'Save as Markdown', () => plain('md')], ['twin', 'Make a second copy of this draft', async () => { save(); const { id: _, u: __, th: ___, ...d } = doc, n = await put('docs', { ...d, title: d.title + ' (copy)', created: Date.now() }); nav('doc', n.id); toast('This is the copy now.'); }], ['trash', 'Delete this draft', async () => { if (await confirmBox('Delete this draft?', `"${doc.title}" will be removed. This cannot be undone.`, 'Delete draft', true)) { dead = true; await del('docs', id); nav('list'); } }]].map(([i, l, f]) => h('button.item', { type: 'button', onclick: () => { close(); f(); } }, icon(i), h('span', l)));
 
   /* reading aloud and dictation */
   const press = (b, v, i, name) => { b.setAttribute('aria-pressed', String(v)); b.replaceChildren(icon(i)); b.title = name; b.setAttribute('aria-label', name); };
@@ -434,7 +438,7 @@ export function docPage(root, id) {
   const micFace = b => b.mic ||= { set textContent(t) { if (t !== 'Stop') mic = null; press(b, t === 'Stop', t === 'Stop' ? 'stop' : 'mic', t === 'Stop' ? 'Stop listening' : 'Speak and the page writes'); }, setAttribute() {} };
 
   const page = h('div.paper', doc.prompt && h('div.prompt', h('p.eyebrow', doc.kind === 'practice' ? "Today's paragraph" : 'Task'), h('p', doc.prompt)), title, ed, bib);
-  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn, punct: window.canPunct?.() && (whole => punct(whole)), note: window.quickNote && (() => window.quickNote()) });
+  const bar = ribbon({ ed, page, root, edit, undo: () => step(-1), redo: () => step(1), keepCaret, restoreCaret, caret: () => caret, paraAt, insertSpan, map, cite: () => insertCite(), styles: close => Object.entries(STYLES).map(([k, t]) => h('button.item', { type: 'button', 'aria-pressed': String(k === (doc.style || 'apa')), onclick: () => { close(); setStyle(k); } }, h('span', t), h('span.small', EXAMPLE[k]))), formula: () => formula(), hand: window.canHand?.() && (() => hand()), say: window.canRead?.() && readOut, speak: window.dictate && speakIn, punct: window.canPunct?.() && (whole => punct(whole)), note: window.quickNote && (() => window.quickNote()) });
   const more = h('button.btn.small.dots', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'true', onclick: () => menu(more, moreMenu) }, icon('more'));
   add(root, [h('div.crumbs', h('button.link.back', { type: 'button', onclick: () => nav('list') }, icon('back'), 'All drafts'), h('span.grow'), count, saved, btn('Help', () => root.classList.toggle('showp'), { cls: 'small ptoggle' }), btn('PDF', pdf, { ico: 'pdf', cls: 'small', title: 'Save as PDF' }), btn('Word', word, { ico: 'download', cls: 'small', title: 'Download as Word with Zotero citations' }), btn('LaTeX', latex, { ico: 'tex', cls: 'small wide1', title: 'LaTeX: the code, the PDF and Overleaf' }), more),
     h('div.writecols', h('div.edit', bar.el, bar.find, bar.tbar, page), panel)]);

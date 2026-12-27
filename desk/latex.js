@@ -1,6 +1,7 @@
 // Writes a draft as a LaTeX project: main.tex, references.bib and the pictures.
 import { get, settings } from './store.js';
 import { authors, year, who } from './refs.js';
+import { citeText, citeOrder, context, isNumeric, listTitle, locOf, mlaName, ordered, refParts, who as names } from './styles.js';
 import { sanitize } from './util.js';
 import { zip } from './docxout.js';
 import { grid } from './table.js';
@@ -16,15 +17,22 @@ const LETTER = new Map('Ёyo Ђdje Єie Ѕdze Іii Їyi Јje Љlje Њnje Ћtshe 
 const LANG = { 'en-GB': 'british', 'en-US': 'american', pl: 'polish', 'pl-PL': 'polish' };
 
 /** Returns {tex, bib, images, odd}; odd lists characters that a standard LaTeX setup may not know. */
-export function buildLatex(title, html) {
-  const root = sanitize(html), cited = new Map(), images = [], odd = new Set(); let cyr = false, comments = 0, rowsp = false, plots = false;
+export function buildLatex(title, html, style = 'apa') {
+  const root = sanitize(html), ctx = context([...new Set([...root.querySelectorAll('span.cite')].flatMap(c => (c.dataset.refs || '').split(' ')))].map(i => get('refs', i)).filter(Boolean), style), own = ctx.style !== 'apa', cited = new Map(), images = [], odd = new Set(); let cyr = false, comments = 0, rowsp = false, plots = false;
   const esc = s => { s = s.normalize('NFC').replace(/\u02bb/g, '\u2018').replace(/\u02bc/g, '\u2019').replace(/[\u1d62-\u1d6a\u2090-\u209c\u2c7c]+/g, c => `\u0002${c.normalize('NFKD')}\u0003`).replace(/[\u02b0-\u02b8\u1d2c-\u1d61\u2071\u207f]+/g, c => `\u0001${c.normalize('NFKD')}\u0003`).replace(/[\\{}$&#%_~^\u00a0\u00ad\u00b0-\u00b9\u00d7\u00f7\u0370-\u03ff\u2009\u200b\u2011\u2022\u2026\u202f\u2070-\u209f\u20ac\u2190-\u22ff\ufeff]/g, c => { if (c in CH) return CH[c]; if (c.charCodeAt(0) > 0x2ff) odd.add(c); return c; }).replace(/[\u0400-\u04ff]+(?:[\s-]+[\u0400-\u04ff]+)*/g, c => { cyr = true; return `{\\fontencoding{T2A}\\selectfont ${c}}`; }).replace(/\u0002/g, '\\textsubscript{').replace(/\u0001/g, '\\textsuperscript{').replace(/\u0003/g, '}'); for (const c of s) if (c.codePointAt(0) > 0x24f && !/[\u0400-\u04ff\u2013\u2014\u2018-\u201e]/.test(c)) odd.add(c); return s; };
   const url = u => u.replace(/[%#&{}\\]/g, c => '\\' + c).replace(/~/g, '\\string~');
 
   /* keys such as Balassa1965Trade */
   const used = new Set(), keyOf = r => { if (cited.has(r.id)) return cited.get(r.id); const asc = s => s.normalize('NFD').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^A-Za-z0-9]/g, ''), a = authors(r)[0], base = (asc(a?.l || a?.n || '').slice(0, 20) || 'Source') + (r.year || '') + asc((r.title || '').split(/\s+/).find(w => asc(w).length > 3) || '').slice(0, 14); let k = base, i = 1; while (used.has(k.toLowerCase())) k = base + String.fromCharCode(97 + i++); used.add(k.toLowerCase()); cited.set(r.id, k); return k; };
+  // The other styles: natbib makes the citations, and the finished list stands in main.tex
+  const cite2 = (c, refs) => {
+    const m = c.dataset.mode, l = esc(locOf(c.dataset.loc || '', ctx.style)).replace(/(pp?\.)\s+/, '$1~'), o = l ? `[${l}]` : '', ks = citeOrder(refs, ctx).map(keyOf); refs.forEach(keyOf);
+    if (ctx.style === 'mla') { if (m === 'y') return esc(citeText(refs, m, c.dataset.loc, ctx)); if (m === 'n') return refs.map((r, i) => { const t = citeText([r], 'n', i === refs.length - 1 ? c.dataset.loc : '', ctx).slice(names(r, 'mla').length); return `\\citeauthor{${keyOf(r)}}${esc(t)}`; }).join('; '); return '(' + citeOrder(refs, ctx).map(r => `\\citeauthor{${keyOf(r)}}${esc(mlaName(r, ctx).slice(names(r, 'mla').length))}`).join('; ') + (l ? ' ' + l : '') + ')'; }
+    if (m === 'n') return refs.map((r, i) => `\\citet${i === refs.length - 1 ? o : ''}{${keyOf(r)}}`).join('; '); if (m === 'y') return `\\${isNumeric(ctx.style) ? 'citep' : 'citeyearpar'}${o}{${ks[0]}}`;
+    if (ctx.style === 'ieee') return ks.map((k, i) => `\\citep${i === ks.length - 1 ? o : ''}{${k}}`).join(', '); return `\\citep${o}{${ks.join(',')}}`;
+  };
   const cite = c => {
-    const refs = (c.dataset.refs || '').split(' ').map(i => get('refs', i)).filter(Boolean); if (!refs.length) return esc(c.textContent);
+    const refs = (c.dataset.refs || '').split(' ').map(i => get('refs', i)).filter(Boolean); if (!refs.length) return esc(c.textContent); if (own) return cite2(c, refs);
     const cmd = { n: 'citet', y: 'citeyearpar' }[c.dataset.mode] || 'citep'; return `\\${cmd}${c.dataset.loc ? `[${esc(c.dataset.loc).replace(/(pp?\.)\s+/, '$1~')}]` : ''}{${refs.map(keyOf).join(',')}}`;
   };
   const inl = n => [...n.childNodes].map(c => {
@@ -57,7 +65,7 @@ export function buildLatex(title, html) {
     if (t === 'UL' || t === 'OL') { const env = t === 'UL' ? 'itemize' : 'enumerate', it = [...n.children].map(li => { const sub = [...li.children].filter(c => /^[UO]L$/.test(c.tagName)); sub.forEach(s => s.remove()); return `  \\item ${tidy(inl(li)).replace(/^\[/, '{[}')}` + sub.map(s => '\n' + block(s)).join(''); }); return it.length ? `\\begin{${env}}\n${it.join('\n')}\n\\end{${env}}` : ''; }
     if (t === 'BLOCKQUOTE') return `\\begin{quote}\n${tidy(inl(n))}\n\\end{quote}`; const s = tidy(inl(n)), env = { c: 'center', r: 'flushright' }[n.dataset?.al]; return env && s ? `\\begin{${env}}\n${s}\n\\end{${env}}` : s;
   };
-  const body = [...root.childNodes].map(block).filter(Boolean).join('\n\n'), ttl = esc(title || 'Untitled'), me = esc(settings().name || ''), entries = [...cited].map(([id, k]) => bibEntry(get('refs', id), k)), lang = LANG[settings().lang] || 'british'; if (/[\u0400-\u04ff]/.test(entries.join(''))) cyr = true;
+  const body = [...root.childNodes].map(block).filter(Boolean).join('\n\n'), ttl = esc(title || 'Untitled'), me = esc(settings().name || ''), entries = own ? [] : [...cited].map(([id, k]) => bibEntry(get('refs', id), k)), list = own ? ordered([...cited.keys()].map(i => get('refs', i)), ctx).map(r => { const n = isNumeric(ctx.style), t = refParts(r, ctx).map((p, i) => { const x = n && !i ? p.t.replace(/^(\[\d+\]|\d+\.) /, '') : p.t, y = x.split(/(https?:\/\/\S+?)(?=\.?(?:\s|$))/).map((z, j) => j % 2 ? `\\url{${url(z)}}` : esc(z)).join(''); return p.i ? `\\textit{${y}}` : y; }).join(''); return `\\bibitem[{${esc(names(r, ctx.style))}}(${year(r)}${ctx.sfx[r.id] || ''})]{${cited.get(r.id)}} ${t}`; }) : [], lang = LANG[settings().lang] || 'british'; if (/[\u0400-\u04ff]/.test(entries.join(''))) cyr = true;
   const inrefs = [...new Set(entries.join('').match(/[\u0400-\u04ff]/g) || [])].map(c => LETTER.get(c)).filter(Boolean).sort();
   const tex = `\\documentclass[12pt,a4paper]{article}
 \\usepackage{iftex}
@@ -75,7 +83,7 @@ ${inrefs.length ? `  \\def\\do#1{\\DeclareTextSymbolDefault{#1}{T2A}}${inrefs.ma
 \\usepackage{setspace,graphicx,array,booktabs,longtable${rowsp ? ',multirow' : ''}}
 \\usepackage[normalem]{ulem}
 \\usepackage{amsmath,amssymb}
-${plots ? `\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.17}\n` : ''}${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n${lang === 'polish' ? '\\DeclareLanguageMapping{polish}{english-apa} % the APA style has no Polish version\n' : ''}` : ''}\\usepackage[hidelinks]{hyperref}
+${plots ? `\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.17}\n` : ''}${entries.length ? `\\usepackage[backend=biber,style=apa,natbib=true]{biblatex}\n\\addbibresource{references.bib}\n${lang === 'polish' ? '\\DeclareLanguageMapping{polish}{english-apa} % the APA style has no Polish version\n' : ''}` : ''}${list.length ? `${{ harvard: '\\usepackage[authoryear,round]{natbib}', chicago: '\\usepackage[authoryear,round]{natbib}\n\\setcitestyle{aysep={}}', mla: '\\usepackage[authoryear,round]{natbib}', ieee: '\\usepackage[numbers,square]{natbib}', vancouver: '\\usepackage[numbers,round,sort&compress]{natbib}\n\\renewcommand{\\bibnumfmt}[1]{#1.}' }[ctx.style]}\n` : ''}\\usepackage[hidelinks]{hyperref}
 \\onehalfspacing
 
 \\title{${ttl}}
@@ -86,10 +94,10 @@ ${plots ? `\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.17}\n` : ''}${entries.
 \\maketitle
 
 ${body}
-${entries.length ? '\n\\printbibliography\n' : ''}
+${entries.length ? '\n\\printbibliography\n' : ''}${list.length ? `\n\\renewcommand{\\refname}{${listTitle(ctx.style)}}\n\\begin{thebibliography}{${isNumeric(ctx.style) ? '99' : ''}}\n\\raggedright\n\n${list.join('\n\n')}\n\n\\end{thebibliography}\n` : ''}
 \\end{document}
 `;
-  return { tex, bib: entries.join('\n\n') + '\n', images, odd: [...odd], lost: comments };
+  return { tex, bib: entries.length || !own ? entries.join('\n\n') + '\n' : '', images, odd: [...odd], lost: comments };
 }
 
 /** The code of one chart alone, to paste into another document. */

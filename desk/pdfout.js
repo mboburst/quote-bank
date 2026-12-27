@@ -28,7 +28,7 @@ function sheet(title, html, refs, o) {
   let eq = 0; for (const m of root.querySelectorAll('.math')) { const big = !!m.dataset.display, s = h('span', { class: big ? 'eq' : 'tex' }); s.innerHTML = texHtml(m.dataset.tex, big); if (big && m.dataset.num) s.append(h('span.no', `(${++eq})`)); m.replaceWith(s); }
   for (const l of root.querySelectorAll('ul,ol')) { let d = 0; for (let p = l.parentElement?.closest('ul,ol'); p; p = p.parentElement?.closest('ul,ol')) if (p.tagName === l.tagName) d++; [...l.children].forEach((li, i) => li.prepend(h('span.dot', l.tagName === 'UL' ? '•–'[d % 2] : d % 3 === 1 ? String.fromCharCode(97 + i % 26) + '.' : `${i + 1}.`))); }
   el.append(h('h1.ttl', title || 'Untitled draft'), ...(o.author ? [h('p.by', o.author)] : []), ...root.childNodes);
-  if (refs.length) el.append(h('h1', 'References'), ...refs.map(r => { const p = h('p.ref'); p.append(...r.cloneNode(true).childNodes); return p; }));
+  if (refs.length) el.append(h('h1', o.list || 'References'), ...refs.map(r => { const p = h('p.ref'); p.append(...r.cloneNode(true).childNodes); return p; }));
   for (const t of el.querySelectorAll('table')) { const { rows, g } = grid(t); for (const s of g.flat()) if (s && s.top + s.h >= rows.length) s.c.dataset.last = ''; }
   const foot = h('div.notes', notes.map((t, i) => h('p', h('sup', String(i + 1)), ' ' + t))); el.append(foot); return el;
 }

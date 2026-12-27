@@ -51,9 +51,9 @@ function boot(d){
 
 let qT;
 $('#q').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{shown=60;drawPassages()},150)};
-$('#fref').onchange=$('#fst').onchange=$('#fused').onchange=()=>{shown=60;drawPassages()};
+$('#fref').onchange=$('#fst').onchange=$('#fused').onchange=$('#fkind').onchange=$('#fsort').onchange=()=>{shown=60;drawPassages()};
 $('#fcat').onchange=e=>{S.filter=e.target.value;shown=60;paint();hot()};
-$('#xlsx').onclick=exportXlsx;
+$('#xlsx').onclick=askXlsx;
 $('#copyall').onclick=()=>copy(found().map(([,p])=>quoteLine(p)).join('\n\n'),'Passages');
 $('#gaps').onclick=()=>{gapsOnly=!gapsOnly;drawSched()};
 $('#addtop').onclick=()=>newCat('');
@@ -61,11 +61,16 @@ $('#sq').oninput=e=>{schedQ=e.target.value;drawSched()};
 $('#wform').onsubmit=e=>{e.preventDefault();const w=$('#wq').value;if(!w.trim())return;$('#wq').value='';lookup($('#wcard'),w,'',{})};
 $('#wsrc').onchange=e=>{wsrc=e.target.value;drawWords()};
 $('#lq').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{lshown=60;drawLibrary()},150)};
+// on the website the saved key does the import; inside Claude only a file can
+$('#zget').onclick=async e=>{const b=e.currentTarget;if(!KEYS.all.zotero)return toast('Connect Zotero first, then come back.','Connect',()=>{go('backup');$('#conn').scrollIntoView()});if(!S.ready.library||!S.ready.meta)return toast('Still loading your library. Try again in a moment.');b.disabled=true;b.textContent='Reading Zotero...';try{await zotPull()}finally{b.disabled=false;b.textContent='Import from Zotero'}};
+if(NET)$('#zfile').classList.add('quiet');else{$('#zget').hidden=true;$('#zfile').classList.add('main');$('#zfile span').textContent='Import from Zotero'}
 $('#zot').onchange=e=>{importFile(e.target.files[0]);e.target.value=''};
 $('#addref').onclick=()=>editRef();
 $('#bk').onclick=backup;
 $('#rs').onchange=e=>{restore(e.target.files[0]);e.target.value=''};
 $('#remind').onchange=e=>{setting({remind:+e.target.value});remindBar()};
+// a page that stays open for days also makes its backup, when you come back to it
+if(NET)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!driveBusy){autoTried=false;autoDrive()}});
 $('#drivenow').onclick=()=>driveBackup();
 $('#drive').onchange=e=>{setting({drive:+e.target.value});if(+e.target.value){autoTried=true;driveBackup()}};
 $('#me').onsubmit=e=>{e.preventDefault();setting({me:{name:$('#me-name').value.trim(),uni:$('#me-uni').value.trim(),topic:$('#me-topic').value.trim()}});toast('Details saved')};

@@ -1,6 +1,6 @@
-:root{color-scheme:light;--bg:#fff;--ink:#16181d;--soft:#5d626d;--tile:#2447a8;--tile2:#1b3787;--on:#fff;--turq:#2447a8;--wash:#f4f5f7;--pom:#a3243b;--line:#e3e5ea;--mark:#ffe27a;--desk:#eceef1}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131417;--ink:#ecedf0;--soft:#a3a8b3;--tile:#3f63cf;--tile2:#3354b5;--on:#fff;--turq:#9db4f7;--wash:#1e2025;--pom:#f28ea0;--line:#2e3138;--mark:#d9b440;--desk:#0b0c0e}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#131417;--ink:#ecedf0;--soft:#a3a8b3;--tile:#3f63cf;--tile2:#3354b5;--on:#fff;--turq:#9db4f7;--wash:#1e2025;--pom:#f28ea0;--line:#2e3138;--mark:#d9b440;--desk:#0b0c0e}
+:root{color-scheme:light;--bg:#fff;--ink:#16181d;--soft:#5d626d;--tile:#2447a8;--tile2:#1b3787;--on:#fff;--turq:#2447a8;--wash:#f4f5f7;--pom:#a3243b;--line:#c3c8d2;--edge:#868e9d;--mark:#ffe27a;--desk:#eceef1}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131417;--ink:#ecedf0;--soft:#a3a8b3;--tile:#3f63cf;--tile2:#3354b5;--on:#fff;--turq:#9db4f7;--wash:#1e2025;--pom:#f28ea0;--line:#474d5a;--edge:#7d8698;--mark:#d9b440;--desk:#0b0c0e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#131417;--ink:#ecedf0;--soft:#a3a8b3;--tile:#3f63cf;--tile2:#3354b5;--on:#fff;--turq:#9db4f7;--wash:#1e2025;--pom:#f28ea0;--line:#474d5a;--edge:#7d8698;--mark:#d9b440;--desk:#0b0c0e}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -160,7 +160,7 @@ body.full header,body.max header{display:none}
 .pad>.field{margin-inline:auto;max-width:1200px}.pad>.field input,.pad>.field select{max-width:340px}
 
 /* cream, on or off, over light and dark */
-:root:root.cream{color-scheme:light;--bg:#fbf8e8;--ink:#1f1d16;--soft:#5f5a45;--tile:#2447a8;--tile2:#1b3787;--on:#fff;--turq:#2447a8;--wash:#f2edd7;--pom:#a3243b;--line:#e0d9bd;--mark:#ffe27a;--desk:#efe9d0}
+:root:root.cream{color-scheme:light;--bg:#fbf8e8;--ink:#1f1d16;--soft:#5f5a45;--tile:#2447a8;--tile2:#1b3787;--on:#fff;--turq:#2447a8;--wash:#f2edd7;--pom:#a3243b;--line:#cbc196;--edge:#8f8559;--mark:#ffe27a;--desk:#efe9d0}
 #hbtns{display:flex;margin-inline-start:auto;align-self:center}#hbtns button{color:var(--soft);font-weight:400}#hbtns button[aria-pressed=true]{color:var(--ink);background:var(--wash)}
 nav a{padding-inline:10px}
 /* two sections side by side */
@@ -262,3 +262,18 @@ body.max #v-reader{position:fixed;inset:0;z-index:25;background:var(--bg)}body.m
 .handbar .after{flex:none;align-self:center;color:var(--soft);font-size:15px;margin-inline-end:4px}.handbar .alts .pmark{min-width:44px;font-size:22px;line-height:1;font-weight:500}.handbar .alts .pmark[aria-label="no mark"]{font-size:15px}.handbar .alts .pmark[aria-pressed=true]{background:var(--wash);border-color:var(--turq);color:var(--turq)}
 @media(max-width:700px){.handbar{flex-wrap:wrap}.handbar.offers .alts{flex:0 0 100%;order:2;padding:4px 0 6px}}
 .handbar .alts .was{color:var(--soft);font-size:.85em;margin-inline-end:4px}.handbar .hint.told{color:var(--turq)}
+
+/* every box has a clear edge: --edge for things you use or read as one piece, --line only between rows inside them */
+button:not(.quiet,.main),.btn:not(.main),input,select,textarea{border-color:var(--edge)}#nav button,#tree button,#hbtns button,.mk,.s .nm,.tile button,#tabs button{border-color:transparent}.tile .go{border-color:var(--edge)}button[aria-pressed=true]{border-color:var(--turq)}
+body>header{border-bottom:2px solid var(--edge)}#tree{border-inline-end:2px solid var(--edge)}
+#cap{border:1.5px solid var(--edge)}
+.p,.hit,.r,.w{border:1.5px solid var(--edge);border-radius:12px;padding:16px 18px;margin:0 0 14px;background:var(--bg)}.p .chip{border:1px solid var(--line)}
+.def,.empty{border:1.5px solid var(--line)}.mini{border:1.5px solid var(--edge);border-radius:12px;padding:0 16px}.mini[open]{padding-bottom:16px}
+.wsrc{border-top:1.5px solid var(--edge)}
+#side{border-inline-start:2px solid var(--edge)}.w900 #side{border-top:2px solid var(--edge)}#rtabs,#rbar{border-bottom-color:var(--edge)}#side .hit,#side .r{padding:12px}
+#dlg{border:1.5px solid var(--edge)}
+.xltree{border:1.5px solid var(--edge);border-radius:12px;padding:2px 12px;max-height:min(46vh,420px);overflow:auto;margin:10px 0}.xltree .chk{flex:1;width:auto;margin:0!important}.xltree .chk .n{margin-inline-start:auto;color:var(--soft)}.xltree>.chk,.xltop{border-top:1px solid var(--line)}.xltree>.chk:first-child{border-top:0;font-weight:600!important}.xltop{display:flex;align-items:center;gap:8px}.xlsub{padding-inline-start:30px}.xltree .code{color:var(--turq);font-weight:600}
+#sfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 14px;align-items:end}#sfgrid fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#sfgrid legend{padding:0;margin-bottom:6px;font-size:14px;font-weight:500;color:var(--soft)}#sfgrid .qs button{min-width:0;padding:8px 4px;justify-content:center}#sfgrid .qs button[aria-pressed=true]{background:var(--tile);color:var(--on);border-color:var(--tile)}#sfgrid button:disabled,#sfgrid select:disabled{opacity:.45}#sfgrid .wide{grid-column:1/-1;margin:0}#sfn{margin-inline-start:8px;color:var(--ink);font-weight:600}
+#sfon{display:flex;flex-wrap:wrap;gap:8px}#sfon:not(:empty){margin:0 0 14px}.fchip{gap:8px;border-radius:22px;border-color:var(--turq);color:var(--turq);padding:6px 14px;font-size:15px}.rank{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;margin:2px 0 4px;align-items:center}.rank b{border:1.5px solid var(--edge);border-radius:6px;padding:0 7px}
+.twins{border-top:1.5px solid var(--edge);padding:12px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.twins>button{grid-column:1/-1;justify-self:start}.twin{border:1.5px solid var(--edge);border-radius:10px;padding:10px 14px;background:var(--bg);margin-bottom:8px}.twins .twin{margin:0}.twin p{margin:2px 0}#twins .bar{margin:0;align-items:center}
+.steps{padding-inline-start:22px;max-width:70ch}.steps li{margin:0 0 12px}.steps a{color:var(--turq)}.steps .tools{margin-top:8px}#v-backup h2{border-top:2px solid var(--edge);padding-top:18px;margin-top:28px}#v-backup>h2:first-child{border-top:0;padding-top:0;margin-top:0}#v-backup>h2:first-child+div>h2:first-child{margin-top:8px}

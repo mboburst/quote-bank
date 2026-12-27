@@ -1,0 +1,59 @@
+'use strict';
+// Backup to the person's own Google Drive from the website. A small script in their own Google account receives the files,
+// so there is no sign-in that runs out and no other service in between. The page and the script share a random key.
+const GSCRIPT=`// Quote bank backup. It works only in your own Google Drive.
+const KEY = '%KEY%';
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    const m = JSON.parse(e.postData.contents);
+    if (m.key !== KEY) return out({ error: 'key' });
+    lock.waitLock(25000);
+    const f = folder(DriveApp.getRootFolder(), 'Quote bank backups');
+    if (m.do === 'hello') return out({ ok: true });
+    if (m.do === 'save') {
+      const old = files(f).filter(x => x.getName() === m.name);
+      f.createFile(Utilities.newBlob(m.text, 'application/json', m.name));
+      old.forEach(x => x.setTrashed(true));
+      // the newest twelve copies stay
+      files(f).filter(x => /^quote-bank-backup-/.test(x.getName())).sort((a, b) => a.getName() < b.getName() ? 1 : -1).slice(12).forEach(x => x.setTrashed(true));
+      return out({ ok: true });
+    }
+    if (m.do === 'list') return out({ ok: true, list: files(f).filter(x => /^quote-bank-backup-/.test(x.getName())).map(x => ({ id: x.getId(), name: x.getName(), size: x.getSize() })) });
+    if (m.do === 'read') return out({ ok: true, text: files(f).find(x => x.getId() === m.id).getBlob().getDataAsString('UTF-8') });
+    const p = folder(f, 'PDFs');
+    if (m.do === 'pdfs') return out({ ok: true, list: files(p).map(x => x.getName()) });
+    if (m.do === 'pdf') { p.createFile(Utilities.newBlob(Utilities.base64Decode(m.data), 'application/pdf', m.name)); return out({ ok: true }); }
+    return out({ error: 'unknown' });
+  } catch (x) { return out({ error: String(x && x.message || x) }); } finally { lock.releaseLock(); }
+}
+function doGet() { return ContentService.createTextOutput('Quote bank backup is ready.'); }
+function folder(parent, name) { const l = parent.getFoldersByName(name); while (l.hasNext()) { const x = l.next(); if (!x.isTrashed()) return x; } return parent.createFolder(name); }
+function files(f) { const l = f.getFiles(), o = []; while (l.hasNext()) { const x = l.next(); if (!x.isTrashed()) o.push(x); } return o; }
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+`;
+const GURL=/^https:\/\/script\.google\.com\/(a\/)?macros\/[\w./-]*s\/[\w-]+\/exec$/,gOn=()=>NET&&!!(KEYS.all.gurl&&KEYS.all.gkey);
+const gKey=()=>KEYS.all.gnew||KEYS.all.gkey||(k=>{KEYS.set({gnew:k});return k})([...crypto.getRandomValues(new Uint8Array(20))].map(x=>x.toString(16).padStart(2,'0')).join(''));
+async function gCall(m,c=KEYS.all){let r,j;try{r=await fetch(c.gurl,{method:'POST',body:JSON.stringify({...m,key:c.gkey}),referrerPolicy:'no-referrer'})}catch{throw Error(navigator.onLine===false?'There is no internet connection.':'Google did not answer. Check that “Who has access” is set to “Anyone” in the deployment.')}
+  try{j=JSON.parse(await r.text())}catch{throw Error('Google answered with a page and not with the script. Check that “Who has access” is set to “Anyone”, and that you allowed the script to use your Drive.')}
+  if(j.error==='key')throw Error('The code in Google is not the one from this page. Copy the code again, paste it over the old one, and deploy a new version.');if(j.error)throw Error('Google Drive: '+String(j.error).slice(0,200));return j}
+const b64=b=>new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>no(r.error);r.readAsDataURL(b)});
+/** The backup file every time, and each PDF once. */
+async function gBackup(auto){const say=t=>{$('#driveline').textContent=t};say('Saving to Google Drive...');await citedAll();await gCall({do:'save',name:'quote-bank-backup-'+today()+'.json',text:backupText()});const t=new Date().toISOString();setting({driveAt:t,backup:t});let n=0,big=0;
+  if(S.settings.drivepdf!==false){const all=[...S.reading].filter(([id,r])=>r.name&&S.refs.has(id));if(all.length){const have=new Set((await gCall({do:'pdfs'})).list.map(x=>/\[([^\]]+)\]\.pdf$/.exec(x)?.[1])),l=all.filter(([id])=>!have.has(id)).slice(0,auto?15:1e4);
+    for(const[id,r]of l){say('Copying PDFs to Google Drive, '+(n+big+1)+' of '+l.length+'...');let f=await local('get',id);if(!f&&r.asset&&HOST)f=await HOST.file(r.asset).catch(()=>null);if(!f)continue;if(f.size>34e6){big++;continue}
+      const c=S.refs.get(id);await gCall({do:'pdf',name:(cite(c)+' '+(c.title||'').slice(0,90)).replace(/[\\/:*?"<>|[\]\n]+/g,' ').replace(/\s+/g,' ').trim()+' ['+id+'].pdf',data:await b64(f)});n++}}}
+  return'Backed up to Google Drive'+(n?', with '+n+(n===1?' new PDF':' new PDFs'):'')+(big?'. '+big+(big===1?' PDF is':' PDFs are')+' too large for this way':'')}
+async function gConnect(v){const[u,k]=v.trim().split('#');if(!GURL.test(u))throw Error('Paste the web app address. It starts with https://script.google.com/macros/ and ends with /exec.');const c={gurl:u,gkey:k||gKey()};await gCall({do:'hello'},c);KEYS.set({...c,gnew:''});if(!+S.settings.drive)setting({drive:1});drawDrive();driveBackup()}
+async function gRestore(){const l=(await gCall({do:'list'})).list.sort((a,b)=>a.name<b.name?1:-1);if(!l.length)throw Error('There is no backup in your Drive yet.');const v=await dialog({title:'Restore from Google Drive',text:'It adds back what is missing here. Nothing you have now is changed.',fields:[{id:'f',label:'Backup of',options:l.map(x=>[x.id,x.name.replace(/^quote-bank-backup-|\.json$/g,'')+' ('+Math.max(.1,x.size/1e6).toFixed(1)+' MB)'])}],ok:'Open'});if(!v?.f)return;toast('Reading the backup...');const j=await gCall({do:'read',id:v.f});await restore(new File([j.text],'backup.json'))}
+function drawDrive(){if(!NET)return;const on=gOn(),box=$('#gbox');$('#drivectl').hidden=!on;$('#drivetext').textContent=on?'A dated copy goes to the folder “Quote bank backups” in your own Google Drive when you open the page and the chosen time has passed. The newest twelve copies stay.':'Your backup can go to your own Google Drive by itself. You set it up once, in about five minutes, best on the laptop. A small script in your own Google account receives the file; nobody else is in between.';
+  if(box.contains(document.activeElement)&&document.activeElement.matches('input:not([type=checkbox])'))return;
+  const run=async(b,f)=>{b.disabled=true;try{await f()}catch(e){toast(e.message||'Google Drive did not answer.')}b.disabled=false};
+  if(on)return fill(box,h('label',{class:'chk'},h('input',{type:'checkbox',checked:S.settings.drivepdf!==false,onchange(e){setting({drivepdf:e.target.checked})}}),' Copy my PDFs too, each one once'),h('div',{class:'bar left'},h('button',{onclick(e){run(e.currentTarget,gRestore)}},'Restore from Drive'),h('button',{class:'quiet',onclick(){copy(KEYS.all.gurl+'#'+KEYS.all.gkey,'Connection')}},'Copy for another device'),h('button',{class:'quiet bad',onclick(){KEYS.set({gurl:'',gkey:''});drawDrive()}},'Disconnect')));
+  const inp=h('input',{id:'gurl',type:'text',autocomplete:'off',placeholder:'https://script.google.com/macros/s/.../exec'});
+  fill(box,h('details',{class:'mini'},h('summary',{},'Set up Google Drive'),h('ol',{class:'steps'},h('li',{},'Open ',ext('https://script.google.com/home/projects/create','a new Google script'),' and sign in with your own Google account. A university account may not allow this.'),
+      h('li',{},'Delete what stands there, and paste this code: ',h('button',{onclick(){copy(GSCRIPT.replace('%KEY%',gKey()),'Code')}},'Copy the code')),
+      h('li',{},'Press Deploy, then New deployment. Press the wheel next to “Select type” and choose Web app.'),h('li',{},'“Execute as”: Me. “Who has access”: Anyone. Press Deploy. “Anyone” only means that this page may knock; without the secret key in your code the script does nothing.'),
+      h('li',{},'Google asks you to authorise access. It warns that the app is not verified, because you made it yourself. Press Advanced, then Go to project, then Allow.'),h('li',{},'Copy the Web app address and paste it here:',h('form',{class:'tools',onsubmit(e){e.preventDefault();run(e.target.querySelector('button'),()=>gConnect(inp.value))}},h('label',{class:'grow'},'Web app address',inp),h('button',{class:'main'},'Connect')))),
+    h('p',{class:'hint'},'On your second device you need only the last step: press “Copy for another device” on the first one, and paste that here.')))}
