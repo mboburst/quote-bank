@@ -225,16 +225,20 @@ box.addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){const on=pinch
 box.addEventListener('touchcancel',()=>{tch=null;pinch=null});
 document.addEventListener('selectionchange',()=>{clearTimeout(selT);if(drag||!vis('reader'))return;selT=setTimeout(()=>{if(drag)return;const s=getSelection();if(!s.rangeCount||s.isCollapsed){live=null;if(Date.now()-pressed>700)hideSel();return}if(box.contains(s.anchorNode)&&box.contains(s.focusNode)){const r=s.getRangeAt(0);if(picked&&!$('#selbar').hidden&&r.toString()===picked.range.toString())return;if(T.tool==='hl')liveMark(r);else offer(r)}},350)});
 box.addEventListener('click',e=>{if(drag||pinch||lastType!=='touch'||!getSelection().isCollapsed||e.target.closest('#bubble'))return;if(e.target.closest('.morep,.typing'))return;if(T.tool==='text')return tapText(e.clientX,e.clientY);if(tapRead(e.clientX,e.clientY))return;if(twice(e.clientX,e.clientY,e.timeStamp,T.tool))return;hideBubble();if(!openAt(e.clientX,e.clientY)){closeMarks();if(!picked)hideSel()}});
-addEventListener('keydown',e=>{if(!vis('reader')||e.target.closest?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;const z=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase();if(z==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(z==='y'){e.preventDefault();redo()}else if(e.key==='Escape'){hideBubble();closeMarks();endInk();hideSel();if(isMax())setMax(false)}});
+addEventListener('keydown',e=>{if(!vis('reader')||e.target.closest?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;const z=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase();if(z==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(z==='y'){e.preventDefault();redo()}else if(e.key==='Escape'){hideBubble();closeMarks();endInk();hideSel()}});
+// Escape always leads back to the normal page, also while a field has the focus. In full screen the browser keeps the key and only says that full screen has ended
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&vis('reader')&&!document.querySelector('dialog[open]'))toNormal()});
 
 $('#finger').onclick=e=>{const on=box.classList.toggle('finger');e.currentTarget.setAttribute('aria-pressed',on)};
 $('#marks').onclick=()=>$('#side').classList.contains('open')&&$('#marklist').firstChild?closeSide():listMarks();
-$('#full').onclick=e=>{const on=document.body.classList.toggle('full');e.currentTarget.setAttribute('aria-pressed',on);face(e.currentTarget,on?'menuon':'menuoff',on?'Show the menu':'Hide the menu')};
+function setFull(on){const b=$('#full');document.body.classList.toggle('full',on);b.setAttribute('aria-pressed',on);face(b,on?'menuon':'menuoff',on?'Show the menu (Esc)':'Hide the menu')}
+const toNormal=()=>{setMax(false);if(document.body.classList.contains('full'))setFull(false)};
+$('#full').onclick=()=>setFull(!document.body.classList.contains('full'));
 // only the paper: no tools, no menu, and the bars of the browser go too where the device allows it
 let maxT=0,maxTold=false;const peek=()=>{if(!isMax())return;$('#unmax').classList.add('on');clearTimeout(maxT);maxT=setTimeout(()=>$('#unmax').classList.remove('on'),3000)};
 function setMax(on){if(on===isMax())return;const n=R.cur,p=R.pages[n-1]?.e,y=p?(box.scrollTop-p.offsetTop)/p.offsetHeight:0;closeSide();hideSel();closeMarks();document.body.classList.toggle('max',on);if(R.doc){layout();for(const q of R.pages)if(q.near)paintPage(+q.e.dataset.p);if(p)box.scrollTop=p.offsetTop+y*p.offsetHeight}
-  if(on){peek();maxTold||(maxTold=true,toast('Tap the page with a finger to bring the small button back.'));document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{})}else{clearTimeout(maxT);$('#unmax').classList.remove('on');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
+  if(on){peek();maxTold||(maxTold=true,toast(matchMedia('(pointer:fine)').matches?'Press Esc to go back. The small button comes when you move the mouse.':'Tap the page with a finger to bring the small button back.'));document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{})}else{clearTimeout(maxT);$('#unmax').classList.remove('on');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
 $('#maxi').onclick=()=>R.doc?setMax(true):toast('Open a paper first.');$('#unmax').onclick=()=>setMax(false);
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setMax(false)});addEventListener('hashchange',()=>{if(!vis('reader'))setMax(false)});
-box.addEventListener('click',()=>{if(lastType!=='pen')peek()});box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&e.clientY<70)peek()});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&isMax())toNormal()});addEventListener('hashchange',()=>{if(!vis('reader'))setMax(false)});
+box.addEventListener('click',()=>{if(lastType!=='pen')peek()});box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!e.buttons)peek()});
 drawTools();
