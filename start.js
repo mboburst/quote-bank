@@ -72,7 +72,7 @@ $('#remind').onchange=e=>{setting({remind:+e.target.value});remindBar()};
 // a page that stays open for days also makes its backup, when you come back to it
 if(NET)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!driveBusy){autoTried=false;autoDrive()}});
 $('#drivenow').onclick=()=>driveBackup();
-$('#drive').onchange=e=>{setting({drive:+e.target.value});if(+e.target.value){autoTried=true;driveBackup()}};
+$('#drive').onchange=e=>{setting({drive:+e.target.value});if(cloudOf()){drawDrive();return toast(+e.target.value?'Saved. The next copy follows this choice.':'Saved. No more copies go to Drive.')}if(+e.target.value){autoTried=true;driveBackup()}};
 $('#me').onsubmit=e=>{e.preventDefault();setting({me:{name:$('#me-name').value.trim(),uni:$('#me-uni').value.trim(),topic:$('#me-topic').value.trim()}});toast('Details saved')};
 
 // which stored data each section shows, so writing with the pen does not redraw the rest
