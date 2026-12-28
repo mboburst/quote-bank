@@ -13,8 +13,10 @@ const stampPdf=(()=>{
     for(let j=2;j<a.length-2;j+=2){const q=a[j],v=a[j+1],x=(q+a[j+2])/2,y=(v+a[j+3])/2;d+=[X+2*(q-X)/3,Y+2*(v-Y)/3,x+2*(q-x)/3,y+2*(v-y)/3,x,y].map(n).join(' ')+' c ';X=x;Y=y}return d+`${n(a[a.length-2])} ${n(a[a.length-1])} l S`};
   // the same repair as in desk/pdfout.js: without it, letters go missing
   const even=F=>{const sub=F.embedder?.subset,add1=sub?._addGlyph;if(!add1)throw Error('font subset');sub._addGlyph=function(g){const k=add1.call(this,g),b=this.glyf[k],l=b.length,pad=(4-l%4)%4;if(pad){const c=b.constructor.alloc?b.constructor.alloc(l+pad):new Uint8Array(l+pad);c.set(b);this.glyf[k]=c;this.offset+=pad}return k};return F};
+  // pdf-lib 1.17.1 reads codes in names only with capital letters: /T1#5f0 lost its font, and with it the text of the page
+  const names=L=>{const N=L.PDFName;if(N.qbOf)return;const of=N.qbOf=N.of;N.of=s=>of.call(N,s.replace(/#([\da-f]{2})/gi,(_,x)=>'#'+x.toUpperCase()))};
   /** d: {marks, ink, passages, words} as lists for this paper only, name: code => category name. Returns the new file, or null when there is nothing to add. */
-  return async(L,kit,bytes,d,font,name=()=>'')=>{const{marks=[],ink=[],passages=[],words=[]}=d;if(!marks.length&&!ink.length&&!passages.length&&!words.length)return null;
+  return async(L,kit,bytes,d,font,name=()=>'')=>{const{marks=[],ink=[],passages=[],words=[]}=d;if(!marks.length&&!ink.length&&!passages.length&&!words.length)return null;names(L);
     const doc=await L.PDFDocument.load(bytes,{updateMetadata:false});doc.registerFontkit(kit);const F=even(await doc.embedFont(font,{subset:true,features:{liga:false,clig:false,dlig:false,calt:false}})),pages=doc.getPages(),on=new Map,add=(p,s)=>{if(!pages[p-1])return;if(!on.has(p))on.set(p,{under:[],over:[]});return on.get(p)},has=new Set(F.getCharacterSet());
     const ok=t=>[...String(t||'').normalize('NFC')].map(c=>has.has(c.codePointAt(0))?c:c==='\n'?'\n':/\s/.test(c)?' ':'?').join('');
     const each=(hl,f)=>{for(const z of hl||[]){const o=add(z.p);if(!o)continue;const H=frame(pages[z.p-1]).H;for(const[x,y,w,h]of z.r||[])f(o,x*1000,y*H,w*1000,h*H)}};
