@@ -21,14 +21,14 @@ const stampPdf=(()=>{
     const ok=t=>[...String(t||'').normalize('NFC')].map(c=>has.has(c.codePointAt(0))?c:c==='\n'?'\n':/\s/.test(c)?' ':'?').join('');
     const each=(hl,f)=>{for(const z of hl||[]){const o=add(z.p);if(!o)continue;const H=frame(pages[z.p-1]).H;for(const[x,y,w,h]of z.r||[])f(o,x*1000,y*H,w*1000,h*H)}};
     const lit=new Set(marks.map(m=>m.id));
-    for(const p of passages)if(!(p.marks||[]).some(m=>lit.has(m)))each(p.hl,(o,x,y,w,h)=>o.under.push(`${rgb('e3e8f6')} rg `+rect(x-1,y-.5,w+2,h+1,2),`${rgb('9fb0dc')} rg `+rect(x-1,y+h-.5,w+2,1.5,0)));
+    for(const p of passages)if(!(p.marks||[]).some(m=>lit.has(m)))each(p.hl,(o,x,y,w,h)=>o.under.push(`${rgb('e4eee6')} rg `+rect(x-1,y-.5,w+2,h+1,2),`${rgb('8fb89b')} rg `+rect(x-1,y+h-.5,w+2,1.5,0)));
     for(const w of words)for(const s of w.spots||[])each(s.hl,(o,x,y,w,h)=>o.under.push(`${rgb('92efc6')} rg `+rect(x-1,y-.5,w+2,h+1,3)));
     for(const m of marks)if(!m.ty)each(m.hl,(o,x,y,w,h)=>o.under.push(m.u?`${rgb(UL[m.color]||UL.yellow)} rg `+rect(x,y+h,w,2.2,0):`${rgb(HL[m.color]||HL.yellow)} rg `+rect(x-2,y-1,w+4,h+2,m.e==='s'?0:m.e==='r'?8:3)));
     for(const k of ink)add(k.p)?.over.push(...(k.strokes||[]).map(stroke));
     // comments: a number beside the passage opens the comment, and all comments stand on pages at the end
     const place=p=>[p.hl?.[0]?.p||1e6,p.hl?.[0]?.r?.[0]?.[1]||0,+p.page||0],notes=passages.filter(p=>p.note?.trim()||p.kind==='note').sort((a,b)=>{const x=place(a),y=place(b);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]}),empty=doc.context.register(doc.context.formXObject([],{BBox:[0,0,1,1]}));
     notes.forEach((p,i)=>{const z=p.hl?.[0],pg=pages[z?.p-1],r=z?.r?.at(-1);if(!pg||!r)return;const f=frame(pg),cx=Math.min(986,(r[0]+r[2])*1000+15),cy=(r[1]+r[3]/2)*f.H,R=11,t=String(i+1),size=14,w=F.widthOfTextAtSize(t,size),o=add(z.p);
-      o.over.push(`${rgb('1d46b8')} rg `+rect(cx-R,cy-R,R*2,R*2,R));(o.text=o.text||[]).push([t,cx-w/2,cy+5,size]);const[a,b,c,e,x,y]=f.m,q=[[cx-R,cy-R],[cx+R,cy+R]].map(([u,v])=>[a*u+c*v+x,b*u+e*v+y]);
+      o.over.push(`${rgb('09612d')} rg `+rect(cx-R,cy-R,R*2,R*2,R));(o.text=o.text||[]).push([t,cx-w/2,cy+5,size]);const[a,b,c,e,x,y]=f.m,q=[[cx-R,cy-R],[cx+R,cy+R]].map(([u,v])=>[a*u+c*v+x,b*u+e*v+y]);
       const an=doc.context.register(doc.context.obj({Type:'Annot',Subtype:'Text',Rect:[Math.min(q[0][0],q[1][0]),Math.min(q[0][1],q[1][1]),Math.max(q[0][0],q[1][0]),Math.max(q[0][1],q[1][1])].map(n),Contents:L.PDFHexString.fromText(p.note||''),Name:'Comment',F:4,AP:{N:empty}}));pg.node.addAnnot(an)});
     for(const[p,o]of on){const pg=pages[p-1],f=frame(pg),op=s=>L.PDFOperator.of(s),cm=f.m.map(x=>+x.toFixed(6)).join(' ')+' cm';
       const mul=pg.node.newExtGState('QbMul',doc.context.obj({Type:'ExtGState',BM:'Multiply'}));pg.pushOperators(op('q'),op(cm),op(`${mul} gs`),...o.under.map(op),op('Q'),op('q'),op(cm),op('1 J 1 j'),...o.over.filter(Boolean).map(op));

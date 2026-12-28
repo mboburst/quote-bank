@@ -3,10 +3,10 @@
 // and undo of the reader work on them as on a paper. Its handwriting is stored under the reference "note-<id>".
 const TPL={squares:'Squares',small:'Small squares',lines:'Lines',dots:'Dots',cornell:'Cornell',blank:'Blank'},NW=595,NH=842;
 // ruled lines start under the top margin, one every 24 points
-function drawTpl(g,tpl){g.fillStyle='#fff';g.fillRect(0,0,NW,NH);g.strokeStyle='#c3cfe4';g.fillStyle='#a9b7d2';g.lineWidth=.8;g.beginPath();const L=(a,b,c,d)=>{g.moveTo(a,b);g.lineTo(c,d)};
+function drawTpl(g,tpl){g.fillStyle='#fff';g.fillRect(0,0,NW,NH);g.strokeStyle='#c9dccd';g.fillStyle='#a8c4b0';g.lineWidth=.8;g.beginPath();const L=(a,b,c,d)=>{g.moveTo(a,b);g.lineTo(c,d)};
   if(tpl==='squares'||tpl==='small'){const s=tpl==='small'?NW/42:NW/26;for(let x=s;x<NW-1;x+=s)L(x,0,x,NH);for(let y=s;y<NH-1;y+=s)L(0,y,NW,y)}
   if(tpl==='lines')for(let y=72;y<NH-20;y+=24)L(0,y,NW,y);
-  if(tpl==='cornell'){for(let y=96;y<=696;y+=24)L(176,y,NW,y);g.stroke();g.beginPath();g.strokeStyle='#8ea1c6';g.lineWidth=1.2;L(0,72,NW,72);L(176,72,176,696);L(0,696,NW,696)}g.stroke();
+  if(tpl==='cornell'){for(let y=96;y<=696;y+=24)L(176,y,NW,y);g.stroke();g.beginPath();g.strokeStyle='#8db59a';g.lineWidth=1.2;L(0,72,NW,72);L(176,72,176,696);L(0,696,NW,696)}g.stroke();
   if(tpl==='dots')for(let y=22;y<NH-8;y+=NW/32)for(let x=NW/64;x<NW;x+=NW/32){g.beginPath();g.arc(x,y,1,0,7);g.fill()}}
 const noteKey=()=>R.note?'note-'+R.note:null,openKey=()=>noteKey()||R.ref,theNote=()=>R.note&&S.notes.get(R.note);
 // what the reader asks from a PDF, answered by a note

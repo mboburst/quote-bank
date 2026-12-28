@@ -58,7 +58,7 @@ function handPad(put,act,view){const page=view.page;let strokes=[],line=null,sen
   const hint=()=>{say.textContent=busy?'Reading...':'Write anywhere on the page'+(finger?' with your finger':'')+'. Tap to move the cursor'+(el.clientWidth>1050?', twice for a space. Two fingers delete a letter, three bring it back.':'.')};
   const g=cv.getContext('2d'),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   // the ink is kept in the measure of the page, so that it moves with the text
-  function draw(){const d=Math.min(2.5,devicePixelRatio||1),top=page.scrollTop,ink=css('--turq')||'#2447a8';g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);const c=view.caret();
+  function draw(){const d=Math.min(2.5,devicePixelRatio||1),top=page.scrollTop,ink=css('--turq')||'#09612d';g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);const c=view.caret();
     if(c){const r=cv.getBoundingClientRect();g.fillStyle=ink;g.beginPath();g.rect(c.left-r.left-1,c.top-r.top-1,2.5,c.height+2);g.arc(c.left-r.left+.2,c.top-r.top+c.height+4,4.5,0,7);g.fill()}
     g.translate(0,-top);g.lineCap=g.lineJoin='round';g.lineWidth=2.6;g.strokeStyle=ink;g.globalAlpha=.3;for(const a of sent.flat())g.stroke(new Path2D(pathOf(a)));g.globalAlpha=1;for(const a of strokes)g.stroke(new Path2D(pathOf(a)));if(line)g.stroke(new Path2D(pathOf(line)))}
   const soon=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(!dead)draw()})};
