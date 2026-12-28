@@ -84,7 +84,7 @@ function problem(t){const b=$('#banner');b.dataset.k=t?'err':'';if(t)fill(b,t);b
 let slow;
 function listen(){
   slow=setTimeout(()=>problem('Your data cannot be reached yet. It will appear when the connection is back.'),12000);
-  const ok=(k,snap)=>{if(!snap.metadata.fromCache)S.ready[k]=true;if(allReady()&&slow){clearTimeout(slow);slow=null;problem('')}autoDrive();if(!loaded||[S.view,S.split].some(v=>(USES[v]||[k]).includes(k)))paint();if(!loaded&&allReady()){loaded=true;warm();setTimeout(warmOwn,1500)}};
+  const ok=(k,snap)=>{if(!snap.metadata.fromCache)S.ready[k]=true;if(allReady()&&slow){clearTimeout(slow);slow=null;problem('')}autoDrive();if(!loaded||[S.view,S.split].some(v=>(USES[v]||[k]).includes(k)))paint();if(!loaded&&allReady()){loaded=true;warm();gStart();remindBar();setTimeout(warmOwn,1500)}};
   const err=e=>{clearTimeout(slow);console.error(e);problem('The connection to your data was lost. Reload the page to continue.')};
   // the ready-made tree is one document; your own changes are small documents that win over it
   let baseV=0;const own=()=>{S.cats=new Map([...S.base,...S.catDocs].filter(([,c])=>c.name&&!c.gone))};

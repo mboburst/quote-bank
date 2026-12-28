@@ -2,7 +2,7 @@
 // Used only when the tool runs as a plain website (GitHub Pages) and not inside Claude.
 // It offers the same storage, files and Claude calls that the page gets on claude.ai.
 const NET=/(^|\.)github\.io$|^localhost$|^127\./.test(location.hostname);
-const KEYS={get all(){try{return JSON.parse(localStorage.getItem('qb-keys'))||{}}catch{return{}}},set(p){const o={...KEYS.all,...p};for(const k in o)if(!o[k])delete o[k];localStorage.setItem('qb-keys',JSON.stringify(o))}};
+const KEYS={get all(){try{return JSON.parse(localStorage.getItem('qb-keys'))||{}}catch{return{}}},set(p){const o={...KEYS.all,...p};for(const k in o)if(!o[k])delete o[k];localStorage.setItem('qb-keys',JSON.stringify(o));KEYS.changed?.(p)}};
 let HOST=null;
 if(NET)HOST=(()=>{
   const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}),listeners=new Set,mem=new Map;let idb,chan;
@@ -57,5 +57,5 @@ if(NET)HOST=(()=>{
   const caps={db,sample:ask,assets:files,downloads};
   // a new browser starts with the ready-made category tree
   opened.then(async()=>{if(mem.has('meta/categories'))return;try{const v=await(await fetch('categories.json')).json();if(!mem.has('meta/categories'))await save([['meta/categories',{v,u:1}]],true)}catch(e){console.error(e)}});
-  return{use:async n=>caps[n]||null,sync,file,models,wipe:async()=>{await opened;const t=idb.transaction(['docs','files'],'readwrite');t.objectStore('docs').clear();t.objectStore('files').clear();await new Promise(r=>t.oncomplete=r);for(const k of['qb-keys','qb-sync','qb-draft','qb-od'])localStorage.removeItem(k);indexedDB.deleteDatabase('quote-bank');location.reload()}}
+  return{use:async n=>caps[n]||null,sync,file,models,wipe:async()=>{await opened;const t=idb.transaction(['docs','files'],'readwrite');t.objectStore('docs').clear();t.objectStore('files').clear();await new Promise(r=>t.oncomplete=r);for(const k of['qb-keys','qb-sync','qb-draft','qb-od','qb-g','qb-gs'])localStorage.removeItem(k);sessionStorage.removeItem('qb-gt');indexedDB.deleteDatabase('quote-bank');location.reload()}}
 })();
