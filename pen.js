@@ -37,7 +37,7 @@ function drawTools(){const sig=JSON.stringify([T,!!past.length,!!future.length,!
     btn({class:'ico','aria-label':'Undo',title:'Undo',disabled:!past.length,onclick:undo},icon('M9 6L4 11l5 5|M4 11h10a5 5 0 010 10h-2')),
     btn({class:'ico','aria-label':'Redo',title:'Redo',disabled:!future.length,onclick:redo},icon('M15 6l5 5-5 5|M20 11H10a5 5 0 000 10h2')),
     h('span',{class:'sep'}),
-    TOOLS.filter(x=>toolFits(x[0])).map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-label':n,title:n,'aria-pressed':String(T.tool===k),onclick(){setTool(k)}},icon(d),h('span',{},n))),
+    TOOLS.filter(x=>toolFits(x[0])).map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-label':n,title:n,'aria-pressed':String(T.tool===k),onclick(){if(picked&&['hl','word','save'].includes(k)&&(k!=='word'||picked.range.toString().trim().split(/\s+/).length<=6))return act(k);setTool(k)}},icon(d),h('span',{},n))),
     !['sel','word','save'].includes(T.tool)&&h('span',{class:'sep'}),
     T.tool==='hl'&&[sw(HLS,T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'tl','aria-pressed':String(T.u),'aria-label':'Underline',title:'Underline: draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},icon('M7 4v7a5 5 0 0010 0V4|M5 20h14')),
       !T.u&&btn({class:'tl tip','aria-label':T.tip==='r'?'Round ends. Tap for square':'Square ends. Tap for round',title:T.tip==='r'?'Round ends':'Square ends',onclick(){T.tip=T.tip==='r'?'s':'r';keepTool()}},icon(T.tip==='r'?'M8 8.500h8a3.500 3.500 0 010 7H8a3.500 3.500 0 010-7z':'M4.500 8.500h15v7h-15z'))],
@@ -170,10 +170,10 @@ function snap(a,b){const r=document.createRange();if(a.n===b.n&&a.o===b.o){const
 const setSel=r=>{const s=getSelection();s.removeAllRanges();s.addRange(r)};
 function offer(range,auto){const t=range.toString().trim();if(!t||!box.contains(range.commonAncestorContainer))return hideSel();picked={range:range.cloneRange()};const words=t.split(/\s+/).length;
   if(auto&&T.tool==='hl')return act('hl');if(auto&&T.tool==='word'&&words<=6)return act('word');if(auto&&T.tool!=='sel'&&words>3)return act('save');
-  $('#selbar [data-a=word]').hidden=words>6;$('#selbar').hidden=false;placeSel()}
-// at the right edge near the selection. On a touch screen it keeps clear of Chrome's own menu above the text and its search bar at the bottom
+  drawPick(words);$('#selbar').hidden=false;placeSel()}
+// right beside the selection. With a finger it keeps clear of Chrome's own menu above the text and its search bar at the bottom
 function placeSel(){if(!picked)return;const bar=$('#selbar'),v=$('#v-reader').getBoundingClientRect(),b=box.getBoundingClientRect(),s=picked.range.getBoundingClientRect(),sd=$('#side').classList.contains('open')&&$('#side').getBoundingClientRect(),H=bar.offsetHeight,sheet=sd&&sd.left<b.left+100;
-  const top=b.top+8,end=Math.min(b.bottom,innerHeight-(lastType==='mouse'?0:120),sheet?sd.top:1e5)-H-8,above=s.top-76-H;const y=lastType==='mouse'?s.top:above>=top?above:s.bottom+44;bar.style.top=Math.max(top,Math.min(end,y))-v.top+'px';bar.style.right=v.right-(sd&&!sheet?sd.left:b.left+box.clientWidth)+10+'px'}
+  const top=b.top+8,end=Math.min(b.bottom,innerHeight-(lastType==='mouse'?0:120),sheet?sd.top:1e5)-H-8,above=s.top-76-H;const y=lastType!=='touch'?(Math.max(s.top,b.top)+Math.min(s.bottom,b.bottom)-H)/2:above>=top?above:s.bottom+44;bar.style.top=Math.max(top,Math.min(end,y))-v.top+'px';bar.style.left=Math.max(b.left+6,Math.min(s.right+10,(sd&&!sheet?sd.left:b.left+box.clientWidth)-bar.offsetWidth-6))-v.left+'px'}
 box.addEventListener('scroll',()=>{if(picked&&!$('#selbar').hidden)placeSel()},{passive:true});
 // with the highlighter on, a selection made with a finger is coloured at once, and the colour follows when the selection is made longer
 function liveMark(range){const g=grab(range),hl=g.hl.filter(z=>z.r.length);hideSel();if(!hl.length||!g.text)return;let m=live&&S.marks.get(live.id);if(m)try{const a=live.range;if(range.compareBoundaryPoints(Range.END_TO_START,a)>0||range.compareBoundaryPoints(Range.START_TO_END,a)<0)m=null}catch{m=null}
@@ -182,15 +182,13 @@ function liveMark(range){const g=grab(range),hl=g.hl.filter(z=>z.r.length);hideS
   if(lastType!=='touch'){live=null;getSelection().removeAllRanges()}}
 // two quick taps on the same spot change between pen and highlighter
 function twice(x,y,t,tool){if(!['sel','pen','hl'].includes(tool)){tapped=null;return false}const p=tapped;if(p&&p.tool===tool&&t-p.t<520&&Math.hypot(x-p.x,y-p.y)<26){tapped=null;line?.el.remove();line=null;if(p.ch&&past.at(-1)===p.ch){undo();future.pop()}const n=tool==='pen'?'hl':'pen';setTool(n);toast(n==='pen'?'Pen':'Highlighter');return true}tapped={x,y,t,tool};return false}
-function hideSel(){$('#selbar').hidden=true;picked=null}
+function hideSel(){$('#selbar').hidden=true;$('#selbar').dataset.sub='';picked=null}
 function act(a){const p=picked;hideSel();if(!p)return;const range=p.range,g=grab(range),s=a==='word'?sentenceOf(range):'';getSelection().removeAllRanges();if(a==='no'||!g.text)return;
   if(a==='hl')addMark(g.hl,g.text);
   else if(a==='save'){setDraft({text:g.text,hl:g.hl,page:String(printed(g.hl[0]?.p)),ref:R.ref||undefined},true);hot();openSide();runAI()}
   else if(g.hl.length)markWord(g.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,''),s,g.hl)}
 // journal pages rarely start at 1: use the page range in the reference when it covers the PDF
 function printed(p){const m=String(S.refs.get(R.ref)?.pages||'').match(/^(\d+)\s*[-–]+\s*(\d+)$/);if(m&&+m[2]-+m[1]+1===R.pages.length)return+m[1]+p-1;return p||''}
-$('#selbar').onmousedown=e=>e.preventDefault();$('#selbar').onpointerdown=()=>{pressed=Date.now()};
-$('#selbar').onclick=e=>{const a=e.target.dataset.a;if(a)act(a)};
 $('#sideclose').onclick=closeSide;
 
 // typing on a note: a tap on typed words picks them, a tap beside them starts new words
@@ -223,7 +221,7 @@ box.addEventListener('touchmove',e=>{if(tch)for(const t of e.touches){const a=tc
 box.addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){const on=pinch.on;setTimeout(()=>pinch=null,80);if(on&&!ZL.on){pinch.on=false;setZoom(R.zoom)}}
   if(tch&&!e.touches.length){const g=tch;tch=null;if(!g.off&&e.timeStamp-g.t<450&&g.last-g.t<250&&g.n<4){if(e.cancelable)e.preventDefault();const u=g.n===2;toast((u?undo():redo())?(u?'Undone':'Redone'):u?'Nothing to undo':'Nothing to redo')}}});
 box.addEventListener('touchcancel',()=>{tch=null;pinch=null});
-document.addEventListener('selectionchange',()=>{clearTimeout(selT);if(drag||!vis('reader'))return;selT=setTimeout(()=>{if(drag)return;const s=getSelection();if(!s.rangeCount||s.isCollapsed){live=null;if(Date.now()-pressed>700)hideSel();return}if(box.contains(s.anchorNode)&&box.contains(s.focusNode)){const r=s.getRangeAt(0);if(picked&&!$('#selbar').hidden&&r.toString()===picked.range.toString())return;if(T.tool==='hl')liveMark(r);else offer(r)}},350)});
+document.addEventListener('selectionchange',()=>{clearTimeout(selT);if(drag||!vis('reader'))return;selT=setTimeout(()=>{if(drag)return;const s=getSelection();if(!s.rangeCount||s.isCollapsed){live=null;if(Date.now()-pressed>700&&!$('#selbar').dataset.sub)hideSel();return}if(box.contains(s.anchorNode)&&box.contains(s.focusNode)){const r=s.getRangeAt(0);if(picked&&!$('#selbar').hidden&&r.toString()===picked.range.toString())return;if(T.tool==='hl')liveMark(r);else offer(r)}},350)});
 box.addEventListener('click',e=>{if(drag||pinch||lastType!=='touch'||!getSelection().isCollapsed||e.target.closest('#bubble'))return;if(e.target.closest('.morep,.typing'))return;if(T.tool==='text')return tapText(e.clientX,e.clientY);if(tapRead(e.clientX,e.clientY))return;if(twice(e.clientX,e.clientY,e.timeStamp,T.tool))return;hideBubble();if(!openAt(e.clientX,e.clientY)){closeMarks();if(!picked)hideSel()}});
 addEventListener('keydown',e=>{if(!vis('reader')||e.target.closest?.('input,textarea,select,[contenteditable=true]')||document.querySelector('dialog[open]'))return;const z=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase();if(z==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(z==='y'){e.preventDefault();redo()}else if(e.key==='Escape'){hideBubble();closeMarks();endInk();hideSel()}});
 // Escape always leads back to the normal page, also while a field has the focus. In full screen the browser keeps the key and only says that full screen has ended

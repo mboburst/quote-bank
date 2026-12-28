@@ -51,7 +51,7 @@
       <aside id="side"><button id="sideclose" class="quiet">Close</button><div id="marklist"></div><div id="cap-reader"></div></aside>
     </div>
     <button id="unmax"></button>
-    <div id="selbar" hidden><button data-a="save" class="main">Save passage</button><button data-a="word">Look up</button></div>
+    <div id="selbar" role="toolbar" aria-label="For the selected text" hidden></div>
     <div id="inkbar" hidden></div>
     <div id="markbar" hidden></div>
   </section>
@@ -111,7 +111,7 @@
     <div id="driveonly"><h2>Automatic backup</h2>
     <p id="drivetext">OneDrive does not let this page save files by itself. Google Drive does. When this is on, a new dated copy goes to your own Google Drive the next time you open the page after the chosen time has passed.</p>
     <div id="drivectl"><div class="bar left"><label class="field" style="margin:0">Back up to Google Drive<select id="drive"><option value="0">Off</option><option value="1">Every day</option><option value="7">Every week</option></select></label><button id="drivenow">Back up to Drive now</button></div>
-    <p id="driveline" role="status"></p></div><div id="gbox"></div></div>
+    <p id="driveline" role="status"></p></div><div id="gbox"></div><div id="odbox"></div></div>
     <div id="conn"></div>
     <h2>Journal lists</h2>
     <div id="jlists"></div>
@@ -133,8 +133,8 @@
 <script src="related.js"></script>
 <script src="ranks.js"></script>
 <script src="filters.js"></script>
-<script src="twins.js"></script>
-<script src="drive.js"></script>
+<script src="twins.js"></script><script src="pick.js"></script>
+<script src="stamp.js"></script><script src="drive.js"></script><script src="onedrive.js"></script>
 <script src="terms.js"></script>
 <script src="glossary.js"></script>
 <script src="fields.js"></script>
