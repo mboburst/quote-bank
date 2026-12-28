@@ -60,7 +60,7 @@ cap.onsubmit=async e=>{e.preventDefault();const text=D.text.trim();if(!text)retu
   if(!S.ready.passages)return toast('Still loading your data. Try again in a moment.');
   const id=D.id||newId(),ref=curRef()||null,old=S.passages.get(id),p={...old,text:text.slice(0,20000),cats:D.cats.filter(c=>S.cats.has(c)),ref,page:String(D.page||'').trim(),note:D.note.trim(),stance:D.stance,hl:D.hl||old?.hl||null,kind:D.kind||'',ink:D.ink||old?.ink||null,marks:D.marks||old?.marks||null,at:old?.at||new Date().toISOString()};
   const btn=$('#cap-save',cap);btn.disabled=true;
-  try{await put('passages/'+id,p);S.passages.set(id,p);useRef(ref);D=blank();setDraft({});toast(old?'Passage updated':p.cats.length?'Saved under '+catPath(p.cats[0]).join(' › '):'Saved without a category');closeSide();paint();hot()}catch{}finally{btn.disabled=false}};
+  try{await put('passages/'+id,p);S.passages.set(id,p);usedCats(p.cats);useRef(ref);D=blank();setDraft({});toast(old?'Passage updated':p.cats.length?'Saved under '+catPath(p.cats[0]).join(' › '):'Saved without a category');closeSide();paint();hot()}catch{}finally{btn.disabled=false}};
 const closeSide=()=>$('#side').classList.remove('open');
 
 // ---- passages

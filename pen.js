@@ -5,13 +5,13 @@ const INKS={black:'#1a1a1a',red:'#b03a2e',blue:'#3553a4',green:'#2f7d52',purple:
 const HLS={red:'Red',green:'Green',yellow:'Yellow',blue:'Blue',purple:'Purple'};
 const WIDTHS=[1.6,2.6,4.2];
 const T={tool:'hl',hl:'yellow',ink:'red',w:1,es:1,precise:false,u:false,tip:'r'};
-try{const o=JSON.parse(localStorage.getItem('qb-tool')||'{}');if(['sel','hl','word','save','pen','erase'].includes(o.tool))T.tool=o.tool;if(HLS[o.hl])T.hl=o.hl;if(INKS[o.ink])T.ink=o.ink;if(WIDTHS[o.w])T.w=o.w;if(o.es>=0&&o.es<3)T.es=o.es;T.precise=!!o.precise;T.u=!!o.u}catch{}
+try{const o=JSON.parse(localStorage.getItem('qb-tool')||'{}');if(['sel','hl','word','save','pen','erase'].includes(o.tool))T.tool=o.tool;if(HLS[o.hl])T.hl=o.hl;if(INKS[o.ink])T.ink=o.ink;if(WIDTHS[o.w])T.w=o.w;if(o.es>=0&&o.es<3)T.es=o.es;T.precise=!!o.precise;T.u=!!o.u;if(o.tip==='s')T.tip='s'}catch{}
 const hlName=c=>HLS[c]||'';
 const ERASER=[7,16,32]; // radius in thousandths of the page width
 const refNow=()=>R.ref||noteKey()||'_tmp';
 
 // ---- documents that change with the pen: shown at once, stored after a short pause
-const dirty={ink:new Map,marks:new Map};
+const dirty={ink:new Map,marks:new Map,passages:new Map,words:new Map};
 let flushT;
 function setDoc(col,id,doc){doc?S[col].set(id,doc):S[col].delete(id);dirty[col].set(id,doc);clearTimeout(flushT);flushT=setTimeout(flush,800)}
 function overlay(col){for(const[id,d]of dirty[col]||[])d?S[col].set(id,d):S[col].delete(id)}
@@ -149,9 +149,14 @@ async function useInk(how,typed){const J=I,bar=$('#inkbar'),k=S.ink.get(J?.id);i
 
 // ---- eraser: handwriting by the stroke, highlights whole. One sweep is one undo step
 let swept=null;
-// only handwriting. A highlight goes away when you tap it and choose Delete
+// a highlight goes when the middle of the ring comes over it, so its neighbours stay. Of a saved passage or word only the colour on the page goes:
+// the passage stays under Passages, and the word in the word bank
 function erase(e){const q=at(e.clientX,e.clientY);ring(e);if(!q)return;const x=q.x*1000,y=q.y*1000*q.p.h/q.p.w,rad=ERASER[T.es];swept=swept||new Map;let hit=false;
   const cut=(col,id,doc,next)=>{const key=col+id;if(!swept.has(key))swept.set(key,[col,id,doc,next]);else swept.get(key)[3]=next;next?S[col].set(id,next):S[col].delete(id);dirty[col].set(id,next);hit=true};
+  {const m=rad/2000,my=m*q.p.w/q.p.h,ref=refNow(),on=hl=>(hl||[]).some(z=>z.p===q.n&&z.r.some(r=>q.x>=r[0]-m&&q.x<=r[0]+r[2]+m&&q.y>=r[1]-my&&q.y<=r[1]+r[3]+my));
+    for(const[id,k]of[...S.marks])if(k.ref===ref&&!k.ty&&on(k.hl))cut('marks',id,k,null);
+    if(R.ref){for(const[id,p]of[...S.passages])if(p.ref===R.ref&&on(p.hl))cut('passages',id,p,{...p,hl:null,marks:null});
+      for(const[id,w]of[...S.words])if((w.spots||[]).some(s=>s.ref===R.ref&&on(s.hl)))cut('words',id,w,{...w,spots:w.spots.filter(s=>!(s.ref===R.ref&&on(s.hl)))})}}
   for(const[id,k]of inkOf(q.n)){let ch=false;const left=unpack(k).flatMap(s=>{const d=dense(s.a);if(!nearStroke(d,x,y,rad))return[s.raw];ch=true;return T.precise?split(d,x,y,rad).map(a=>s.head+'|'+a.join(' ')):[]});if(ch)cut('ink',id,k,left.length?{...k,strokes:left}:null)}
   if(hit)drawHL(q.n)}
 // points at most 3 apart, so a small eraser cannot slip between them
