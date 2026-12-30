@@ -57,11 +57,13 @@ function typeAt(cx,cy,id){const old=id&&S.marks.get(id),q=old?{n:old.hl[0].p,p:R
   a.oninput=grow;a.onblur=end;a.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')a.blur()};for(const n of['pointerdown','pointerup','click','touchstart'])a.addEventListener(n,e=>e.stopPropagation());if(old)for(const e of $$('.typed',q.p.hl))if(e.dataset.id===id)e.hidden=true;q.p.e.append(a);grow();a.focus({preventScroll:true});const r=a.getBoundingClientRect(),b=box.getBoundingClientRect();if(r.bottom>b.bottom-60)box.scrollTop+=r.bottom-b.bottom+120}
 
 // ---- one page of a note as a picture, for the PDF and for the small pictures of the shelf
+const HLC={red:'#f4a097',green:'#bdf394',yellow:'#fbe983',blue:'#a9d6ff',purple:'#dcbffa'};
 function drawNotePage(g,n,key,i,fat=1){drawTpl(g,n.pages[i-1]);
-  for(const m of S.marks.values())if(m.ref===key&&!m.ty)for(const z of m.hl)if(z.p===i)for(const[x,y,w,t]of z.r){g.globalCompositeOperation='multiply';g.fillStyle={red:'#f4a097',green:'#bdf394',yellow:'#fbe983',blue:'#a9d6ff',purple:'#dcbffa'}[m.color]||'#fbe983';g.beginPath();g.roundRect(x*NW-2,y*NH-1,w*NW+4,t*NH+2,m.e==='s'?0:m.e==='r'?8:3);g.fill();g.globalCompositeOperation='source-over'}
+  for(const m of S.marks.values())if(m.ref===key&&!m.ty)for(const z of m.hl)if(z.p===i)for(const[x,y,w,t]of z.r){g.globalCompositeOperation='multiply';g.fillStyle=HLC[m.color]||HLC.yellow;g.beginPath();g.roundRect(x*NW-2,y*NH-1,w*NW+4,t*NH+2,m.e==='s'?0:m.e==='r'?8:3);g.fill();g.globalCompositeOperation='source-over'}
+  const inks=glow=>{g.save();g.scale(NW/1000,NW/1000);g.lineJoin='round';if(glow)g.globalCompositeOperation='multiply';for(const k of S.ink.values())if(k.ref===key&&k.p===i)for(const s of unpack(k))if(!s.g===!glow){g.lineCap=s.g==='q'?'butt':'round';g.strokeStyle=s.g?HLC[s.c]:INKS[s.c];g.lineWidth=s.g?s.w:s.w*fat;g.stroke(new Path2D(pathOf(s.a)))}g.restore()};inks(true);
   for(const m of S.marks.values())if(m.ref===key&&m.ty&&m.hl[0]?.p===i){const[x,y,w]=m.hl[0].r[0];g.fillStyle=INKS[m.color]||'#1a1a1a';g.font=TX.f+'px Newsreader,Georgia,serif';g.textBaseline='alphabetic';let row=0;const put1=t=>g.fillText(t,x*NW,y*NH+row++*TX.l+17);
     for(const l of m.text.split('\n')){let cur='';for(const word of l.split(' ')){const t=cur?cur+' '+word:word;if(cur&&g.measureText(t).width>w*NW){put1(cur);cur=word}else cur=t}put1(cur)}}
-  g.save();g.scale(NW/1000,NW/1000);g.lineCap=g.lineJoin='round';for(const k of S.ink.values())if(k.ref===key&&k.p===i)for(const s of unpack(k)){g.strokeStyle=INKS[s.c];g.lineWidth=s.w*fat;g.stroke(new Path2D(pathOf(s.a)))}g.restore()}
+  inks(false)}
 // pages at the end without anything on them stay out
 const noteEnd=id=>{const n=S.notes.get(id),key='note-'+id;let end=n.pages.length;const used=p=>[...S.ink.values(),...S.marks.values()].some(x=>x.ref===key&&(x.p??x.hl[0]?.p)===p);while(end>1&&!used(end))end--;return end};
 /** Every page as a picture: what was written cannot be moved or changed */

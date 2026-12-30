@@ -60,12 +60,12 @@ function pushPage(){const e=h('div',{class:'page','data-p':R.pages.length+1}),p=
 const fit=()=>Math.max(.2,(box.clientWidth-(box.clientWidth<900||isMax()?0:28))/(R.pages[0]?.w||600));
 function layout(){const s=Math.min(fit(),isMax()?2.8:1.7)*R.zoom;R.scale=s;for(const p of R.pages)size(p)}
 function size(p){p.e.style.width=p.w*R.scale+'px';p.e.style.height=p.h*R.scale+'px';p.e.style.setProperty('--scale-factor',R.scale)}
-function clearPage(p){p.task?.cancel();p.task=null;p.done=0;if(p.cv){p.cv.width=p.cv.height=0}p.e.replaceChildren();p.cv=p.tl=p.hl=p.ink=p.hsig=p.isig=null;p.lines=[]}
+function clearPage(p){p.task?.cancel();p.task=null;p.done=0;if(p.cv){p.cv.width=p.cv.height=0}p.e.replaceChildren();p.cv=p.tl=p.hl=p.glow=p.ink=p.hsig=p.isig=null;p.lines=[]}
 async function paintPage(n){const p=R.pages[n-1],tok=R.token,sc=R.scale;if(!p||p.done===sc||p.busy)return;p.busy=true;
   try{const pg=await R.doc.getPage(n);if(tok!==R.token)return;const v1=pg.getViewport({scale:1});if(Math.abs(v1.width-p.w)>1||Math.abs(v1.height-p.h)>1){p.w=v1.width;p.h=v1.height;size(p)}
     const v=pg.getViewport({scale:sc}),dpr=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16e6/(v.width*v.height))),cv=h('canvas');cv.width=v.width*dpr;cv.height=v.height*dpr;
     p.task=pg.render({canvasContext:cv.getContext('2d'),viewport:v,transform:[dpr,0,0,dpr,0,0]});await p.task.promise;if(tok!==R.token||!p.near)return;
-    if(!p.tl){const tl=h('div',{class:'textLayer'});p.hl=h('div',{class:'hls'});p.ink=document.createElementNS(SVG,'svg');p.ink.setAttribute('class','ink');p.e.replaceChildren(cv,p.hl,p.ink,tl);p.tl=tl;if(!R.note)await pdfjsLib.renderTextLayer({textContentSource:await pg.getTextContent(),container:tl,viewport:v,textDivs:[]}).promise}else p.cv.replaceWith(cv);
+    if(!p.tl){const tl=h('div',{class:'textLayer'});p.hl=h('div',{class:'hls'});p.ink=document.createElementNS(SVG,'svg');p.ink.setAttribute('class','ink');p.glow=document.createElementNS(SVG,'svg');p.glow.setAttribute('class','ink glow');p.e.replaceChildren(cv,p.hl,p.glow,p.ink,tl);p.tl=tl;if(!R.note)await pdfjsLib.renderTextLayer({textContentSource:await pg.getTextContent(),container:tl,viewport:v,textDivs:[]}).promise}else p.cv.replaceWith(cv);
     p.cv=cv;p.done=sc;drawHL(n)}
   catch(e){if(e?.name!=='RenderingCancelledException')console.error(e)}finally{p.busy=false;if(tok===R.token&&p.near&&p.done!==R.scale)paintPage(n);else if(tok===R.token&&!p.near)clearPage(p)}}
 // zooms around a point, so what is under the fingers stays there. While pinching only sizes change

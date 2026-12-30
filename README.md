@@ -6,7 +6,7 @@ No build step and no server. Open the site, or serve this folder with any static
 
 ## What it does
 
-- **Reader.** PDFs in tabs, five highlighter colours, handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
+- **Reader.** PDFs in tabs, a highlighter that draws like a pen anywhere on the page (five colours, three widths; selected text can also be highlighted as text), handwriting, an eraser with three sizes, undo and redo. Tap with two fingers to undo, with three to redo, and tap twice to change between pen and highlighter. Tap handwriting to add it to your notes. A longer highlight over a saved passage offers to update it.
 - **While you read.** Find a word in the paper, copy a table or figure as a picture with its source, listen to the text (tap a word to listen from there), underline, go to a page, and maximize the paper so that nothing else is on the screen.
 - **Notes.** Pages to write on, beside your papers: squares, small squares, lines, dots, Cornell or blank. Pen, highlighter, eraser and typed text work as on a paper. Notes and papers go into folders, shown as tiles to press. They open and close in tabs. A note can be saved as a PDF. The Quick note button is also in Writing.
 - **Lock the size** of the page, so that two fingers only scroll. Highlights can have round or square ends.
