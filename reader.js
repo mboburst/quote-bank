@@ -79,7 +79,7 @@ function show0(){R.token++;R.obs?.disconnect();R.doc?.destroy();$$('.page,.morep
 const tabName=id=>id.startsWith('note-')?S.notes.get(id.slice(5)).title:cite(S.refs.get(id));
 function drawReaderBar(){const ok=id=>typeof id==='string'&&(id.startsWith('note-')?S.notes.has(id.slice(5)):S.refs.has(id)&&S.reading.get(id)?.name),tabs=(S.settings.tabs||[]).filter(ok),me=openKey();
   fill($('#tabs'),tabs.map(id=>h('span',{class:'tab'+(id===me?' on':'')+(id.startsWith('note-')?' nt':'')},h('button',{title:id.startsWith('note-')?'Note':S.refs.get(id).title,'aria-pressed':String(id===me),onclick(){openRef(id)}},id.startsWith('note-')&&icon(ICO.note),h('span',{},tabName(id))),h('button',{class:'x','aria-label':'Close '+tabName(id),onclick(){closeTab(id)}},'×'))),R.doc&&!me&&h('span',{class:'tab on'},h('button',{},h('span',{},R.name))));
-  if(R.tabOf!==me){R.tabOf=me;$('.tab.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'})}for(const k of['marks','parts','findbtn'])$('#'+k).hidden=!!R.note;$('#listen').hidden=!canTalk||!!R.note;$('#notebtn').hidden=!R.note;
+  if(R.tabOf!==me){R.tabOf=me;$('.tab.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'})}for(const k of['marks','parts','findbtn'])$('#'+k).hidden=!!R.note;$('#listen').hidden=!canTalk||!!R.note;$('#notebtn').hidden=!R.note;$('#sendbtn').hidden=!R.doc||!me;
   $('#rpage').textContent=R.doc?R.cur+' / '+R.pages.length:'';drawTools();if(R.relOf!==R.ref){R.relOf=R.ref;relSoon()}else relCount();
   if(!R.doc&&!R.tried&&allReady()){R.tried=true;if(ok(S.settings.open))openRef(S.settings.open)}if(!R.doc&&!$('#rempty').firstChild)readerEmpty()}
 
