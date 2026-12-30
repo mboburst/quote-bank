@@ -11,6 +11,8 @@ const stampPdf=(()=>{
   const stroke=raw=>{const s=String(raw),i=s.indexOf('|'),[c,w]=i<0?['blue',2.4]:s.slice(0,i).split(','),a=s.slice(i+1).split(' ').map(Number),g=/^([hq])-(\w+)$/.exec(c);if(a.length<2||a.some(x=>!isFinite(x)))return'';
     let d=`${g?(g[1]==='q'?0:1)+' J 1 j '+rgb(HL[g[2]]||HL.yellow):rgb(INK[c]||INK.blue)} RG ${Math.min(g?60:12,+w||2.4)} w ${n(a[0])} ${n(a[1])} m `;if(a.length<4)return d+`${n(a[0]+.1)} ${n(a[1])} l S`;let X=a[0],Y=a[1];
     for(let j=2;j<a.length-2;j+=2){const q=a[j],v=a[j+1],x=(q+a[j+2])/2,y=(v+a[j+3])/2;d+=[X+2*(q-X)/3,Y+2*(v-Y)/3,x+2*(q-x)/3,y+2*(v-y)/3,x,y].map(n).join(' ')+' c ';X=x;Y=y}return d+`${n(a[a.length-2])} ${n(a[a.length-1])} l S`};
+  // a highlight drawn as a line: s is x, y, x, y, width
+  const drawn=m=>stroke(`${m.e==='s'?'q':'h'}-${m.color},${m.s[4]}|${m.s.slice(0,4).join(' ')}`);
   // the same repair as in desk/pdfout.js: without it, letters go missing
   const even=F=>{const sub=F.embedder?.subset,add1=sub?._addGlyph;if(!add1)throw Error('font subset');sub._addGlyph=function(g){const k=add1.call(this,g),b=this.glyf[k],l=b.length,pad=(4-l%4)%4;if(pad){const c=b.constructor.alloc?b.constructor.alloc(l+pad):new Uint8Array(l+pad);c.set(b);this.glyf[k]=c;this.offset+=pad}return k};return F};
   // pdf-lib 1.17.1 reads codes in names only with capital letters: /T1#5f0 lost its font, and with it the text of the page
@@ -28,7 +30,9 @@ const stampPdf=(()=>{
     const told=new Map,free=[],text=p=>[(p.cats||[]).map(name).filter(Boolean).join('; '),p.note].filter(s=>s?.trim()).join('\n'),lit=new Set(marks.map(m=>m.id));
     for(const p of passages){const m=(p.marks||[]).find(x=>lit.has(x));if(m)told.set(m,[told.get(m),text(p)].filter(Boolean).join('\n\n'));else if(p.hl?.some(z=>pages[z.p-1]))lines(p.hl,'Highlight','cfe3d4',([x,y,w,h])=>`${rgb('cfe3d4')} rg `+rect(x-1,y-.5,w+2,h+1,2),{id:p.id,at:p.at,say:text(p)});else if(p.note||p.kind==='note')free.push(p)}
     for(const w of words)lines((w.spots||[]).flatMap(s=>s.hl||[]),'Highlight','92efc6',([x,y,a,h])=>`${rgb('92efc6')} rg `+rect(x-1,y-.5,a+2,h+1,3),{id:w.id,at:w.at,say:w.word+': '+[w.mine||w.def,w.uz].filter(Boolean).join(' / ')});
-    for(const m of marks)if(!m.ty){const cc=(m.u?UL:HL)[m.color]||(m.u?UL:HL).yellow;lines(m.hl,m.u?'Underline':'Highlight',cc,m.u?([x,y,w,h])=>`${rgb(cc)} rg `+rect(x,y+h,w,2.2,0):([x,y,w,h])=>`${rgb(cc)} rg `+rect(x-2,y-1,w+4,h+2,m.e==='s'?0:m.e==='r'?8:3),{id:m.id,at:m.at,say:told.get(m.id)||''})}
+    for(const m of marks)if(m.s){let[x,y,X,Y,w]=m.s;if(X<x)[x,y,X,Y]=[X,Y,x,y];const l=Math.hypot(X-x,Y-y)||1,e=m.e==='s'?0:1,u=(X-x)/l*w/2,v=(Y-y)/l*w/2,q=[[x-u*e+v,y-v*e-u],[X+u*e+v,Y+v*e-u],[x-u*e-v,y-v*e+u],[X+u*e-v,Y+v*e+u]],xs=q.map(a=>a[0]),ys=q.map(a=>a[1]);
+      put(m.hl?.[0]?.p,'Highlight',[Math.min(...xs)-1,Math.min(...ys)-1,Math.max(...xs)+1,Math.max(...ys)+1],drawn(m),to=>({C:col(HL[m.color]||HL.yellow),QuadPoints:q.flatMap(a=>to(...a)).map(n),Contents:hx(told.get(m.id)||''),NM:hx(m.id),M:when(m.at)}),true)}
+    else if(!m.ty){const cc=(m.u?UL:HL)[m.color]||(m.u?UL:HL).yellow;lines(m.hl,m.u?'Underline':'Highlight',cc,m.u?([x,y,w,h])=>`${rgb(cc)} rg `+rect(x,y+h,w,2.2,0):([x,y,w,h])=>`${rgb(cc)} rg `+rect(x-2,y-1,w+4,h+2,m.e==='s'?0:m.e==='r'?8:3),{id:m.id,at:m.at,say:told.get(m.id)||''})}
     // strokes written together, of one colour and width, are one drawing
     for(const k of ink){const by=new Map;for(const raw of k.strokes||[]){const s=String(raw),i=s.indexOf('|'),head=i<0?'blue,2.4':s.slice(0,i),a=s.slice(i+1).split(' ').map(Number);if(a.length>1&&a.every(isFinite))by.set(head,[...(by.get(head)||[]),[raw,a]])}let j=0;
       for(const[head,l]of by){const[cn,w0]=head.split(','),g=/^[hq]-(\w+)$/.exec(cn),w=Math.min(g?60:12,+w0||2.4),xs=l.flatMap(([,a])=>a.filter((_,i)=>i%2===0)),ys=l.flatMap(([,a])=>a.filter((_,i)=>i%2)),lo=q=>q.reduce((a,b)=>Math.min(a,b)),hi=q=>q.reduce((a,b)=>Math.max(a,b)),pg=pages[k.p-1];if(!pg)continue;
@@ -47,7 +51,7 @@ const stampPdf=(()=>{
     const lit=new Set(marks.map(m=>m.id));
     for(const p of passages)if(!(p.marks||[]).some(m=>lit.has(m)))each(p.hl,(o,x,y,w,h)=>o.under.push(`${rgb('e4eee6')} rg `+rect(x-1,y-.5,w+2,h+1,2),`${rgb('8fb89b')} rg `+rect(x-1,y+h-.5,w+2,1.5,0)));
     for(const w of words)for(const s of w.spots||[])each(s.hl,(o,x,y,w,h)=>o.under.push(`${rgb('92efc6')} rg `+rect(x-1,y-.5,w+2,h+1,3)));
-    for(const m of marks)if(!m.ty)each(m.hl,(o,x,y,w,h)=>o.under.push(m.u?`${rgb(UL[m.color]||UL.yellow)} rg `+rect(x,y+h,w,2.2,0):`${rgb(HL[m.color]||HL.yellow)} rg `+rect(x-2,y-1,w+4,h+2,m.e==='s'?0:m.e==='r'?8:3)));
+    for(const m of marks)if(m.s)add(m.hl?.[0]?.p)?.under.push(drawn(m));else if(!m.ty)each(m.hl,(o,x,y,w,h)=>o.under.push(m.u?`${rgb(UL[m.color]||UL.yellow)} rg `+rect(x,y+h,w,2.2,0):`${rgb(HL[m.color]||HL.yellow)} rg `+rect(x-2,y-1,w+4,h+2,m.e==='s'?0:m.e==='r'?8:3)));
     for(const k of ink)for(const s of k.strokes||[])add(k.p)?.[/^[hq]-/.test(s)?'under':'over'].push(stroke(s));
     // comments: a number beside the passage opens the comment, and all comments stand on pages at the end
     const place=p=>[p.hl?.[0]?.p||1e6,p.hl?.[0]?.r?.[0]?.[1]||0,+p.page||0],notes=passages.filter(p=>p.note?.trim()||p.kind==='note').sort((a,b)=>{const x=place(a),y=place(b);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]}),empty=doc.context.register(doc.context.formXObject([],{BBox:[0,0,1,1]}));
@@ -66,5 +70,5 @@ const stampPdf=(()=>{
 // what belongs to one paper, from a function that lists a collection as [id, document]
 const marksOf=(ref,list)=>{const pick=(c,f)=>list(c).filter(([,x])=>f(x)).map(([id,x])=>({id,...x}));return{marks:pick('marks',m=>m.ref===ref),ink:pick('ink',k=>k.ref===ref&&k.p),passages:pick('passages',p=>p.ref===ref&&(p.hl||p.note||p.kind==='note')),words:pick('words',w=>(w.spots||[]).some(s=>s.ref===ref)).map(w=>({...w,spots:w.spots.filter(s=>s.ref===ref)}))}};
 // changes only when something that is drawn changes
-const marksSig=d=>{const s=JSON.stringify([1,d.marks.map(m=>[m.id,m.hl,m.color,m.u,m.e]),d.ink.map(k=>[k.id,k.p,k.strokes]),d.passages.map(p=>[p.id,p.hl,p.text,p.note,p.page,p.cats,p.marks]),d.words.map(w=>[w.id,w.word,w.kind,w.mine||w.def,w.uz,w.spots])]);let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=(Math.imul(b,33)+c)>>>0}return s==='[1,[],[],[],[]]'?'':a.toString(36)+b.toString(36)+s.length.toString(36)};
+const marksSig=d=>{const s=JSON.stringify([1,d.marks.map(m=>[m.id,m.hl,m.color,m.u,m.e,...(m.s?[m.s]:[])]),d.ink.map(k=>[k.id,k.p,k.strokes]),d.passages.map(p=>[p.id,p.hl,p.text,p.note,p.page,p.cats,p.marks]),d.words.map(w=>[w.id,w.word,w.kind,w.mine||w.def,w.uz,w.spots])]);let a=0x811c9dc5,b=5381;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=(Math.imul(b,33)+c)>>>0}return s==='[1,[],[],[],[]]'?'':a.toString(36)+b.toString(36)+s.length.toString(36)};
 if(typeof module!=='undefined')module.exports={stampPdf,marksOf,marksSig};
