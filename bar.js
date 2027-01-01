@@ -1,6 +1,6 @@
 'use strict';
 // Command bar and one-letter shortcuts
-const VIEWS=[['passages','Passages','P'],['reader','Reader','R'],['search','Search papers','F'],['writing','Writing','T'],['categories','Categories','C'],['words','Words','V'],['library','Library','L'],['backup','Settings and backup','B']];
+const VIEWS=[['passages','Passages','P'],['reader','Reader','R'],['search','Search papers','F'],['writing','Writing','T'],['categories','Categories','C'],['words','Words','V'],['library','Library','L'],['stats','Stats','S'],['backup','Settings and backup','B']];
 const inEditor=()=>document.activeElement?.closest?.('.editor');
 function commands(){const out=[],ed=barRange&&vis('writing')?$('#v-writing .editor'):null,add=(t,k,f,key,w='')=>out.push({t,k,f,key,s:norm(t+' '+k+' '+w)});
   const click=t=>()=>{const b=[...document.querySelectorAll('#v-writing button')].find(b=>b.textContent.trim().endsWith(t));b?.click()};

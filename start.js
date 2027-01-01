@@ -1,6 +1,6 @@
 'use strict';
 // Navigation, live data and start-up
-const DRAW={passages:()=>drawPassages(),reader:()=>{drawReaderBar();drawHL();drawShelf()},search:()=>drawFind(),writing:()=>QB.desk?.draw(),categories:()=>drawSched(),words:()=>drawWords(),library:()=>drawLibrary(),backup:()=>drawBackup()};
+const DRAW={passages:()=>drawPassages(),reader:()=>{drawReaderBar();drawHL();drawShelf()},search:()=>drawFind(),writing:()=>QB.desk?.draw(),categories:()=>drawSched(),words:()=>drawWords(),library:()=>drawLibrary(),stats:()=>drawStats(),backup:()=>drawBackup()};
 let paintT;
 function paint(){cancelAnimationFrame(paintT);paintT=requestAnimationFrame(()=>{DRAW[S.view]();if(S.split)DRAW[S.split]();drawCats();if(!$('#cap-refq',cap))drawRef()})}
 
@@ -76,7 +76,7 @@ $('#drive').onchange=e=>{setting({drive:+e.target.value});if(cloudOf()){drawDriv
 $('#me').onsubmit=e=>{e.preventDefault();setting({me:{name:$('#me-name').value.trim(),uni:$('#me-uni').value.trim(),topic:$('#me-topic').value.trim()}});toast('Details saved')};
 
 // which stored data each section shows, so writing with the pen does not redraw the rest
-const TREE=['categories','base'],USES={passages:['passages','library','marks','ink','reading','meta','drafts',...TREE],reader:['passages','library','marks','ink','reading','words','notes','meta',...TREE],search:['library','meta','reading'],categories:['passages',...TREE],words:['words','meta'],library:['library','passages','reading','meta']};
+const TREE=['categories','base'],USES={passages:['passages','library','marks','ink','reading','meta','drafts',...TREE],reader:['passages','library','marks','ink','reading','words','notes','meta',...TREE],search:['library','meta','reading'],categories:['passages',...TREE],words:['words','meta'],library:['library','passages','reading','meta'],stats:['stats','reading','library','passages','words','marks','ink','wlog','drafts']};
 let loaded=false;
 // the PDF engine loads in a quiet moment, so the first paper opens at once
 const warm=()=>{if(S.reading.size)(window.requestIdleCallback||(f=>setTimeout(f,1500)))(()=>lib(PDFJS+'pdf.min.js').catch(()=>{}))};
@@ -90,7 +90,7 @@ function listen(){
   let baseV=0;const own=()=>{S.cats=new Map([...S.base,...S.catDocs].filter(([,c])=>c.name&&!c.gone))};
   db.doc('meta/categories').onSnapshot(s=>{S.base=new Map(Object.entries(s.data()?.items||{}).map(([k,name])=>[k,{name}]));S.wide=new Set(s.data()?.w||[]);own();ok('base',s);baseV=s.data()?.v||1;addFields(baseV)},err);
   db.collection('categories').onSnapshot(s=>{S.catDocs=new Map(s.docs.map(d=>[d.id,d.data()]));own();ok('categories',s);if(baseV)addFields(baseV)},err);
-  const cols={passages:'passages',words:'words',reading:'reading',ink:'ink',marks:'marks',drafts:'drafts',fixes:'fixes',wlog:'wlog',notes:'notes'};
+  const cols={passages:'passages',words:'words',reading:'reading',ink:'ink',marks:'marks',drafts:'drafts',fixes:'fixes',wlog:'wlog',stats:'stats',notes:'notes'};
   for(const[c,k]of Object.entries(cols))db.collection(c).onSnapshot(s=>{S[k]=new Map(s.docs.map(d=>[d.id,d.data()]));if(dirty[k])overlay(k);ok(c,s)},err);
   db.collection('library').onSnapshot(s=>{
     S.refs=new Map;S.chunks=new Map;S.chunkOf=new Map;

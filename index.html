@@ -16,7 +16,7 @@
 <header>
   <h1><img src="icon.svg" alt="" width="34" height="34">Quote bank</h1>
   <nav id="nav" aria-label="Sections">
-    <a href="#passages">Passages</a><a href="#reader">Reader</a><a href="#search">Search</a><a href="#writing">Writing</a><a href="#categories">Categories</a><a href="#words">Words</a><a href="#library">Library</a><a href="#backup">Settings</a>
+    <a href="#passages">Passages</a><a href="#reader">Reader</a><a href="#search">Search</a><a href="#writing">Writing</a><a href="#categories">Categories</a><a href="#words">Words</a><a href="#library">Library</a><a href="#stats">Stats</a><a href="#backup">Settings</a>
   </nav>
   <div id="hbtns"><button id="barbtn" class="quiet" ></button><button id="splitbtn" class="quiet" aria-pressed="false"></button><button id="cream" class="quiet" aria-pressed="true"></button></div>
 </header>
@@ -99,6 +99,8 @@
     <div id="llist"></div>
   </section>
 
+  <section id="v-stats" class="view pad" hidden><div id="stats"></div></section>
+
   <section id="v-backup" class="view pad" hidden>
     <h2>Settings</h2>
     <div id="gacct"></div>
@@ -149,6 +151,7 @@
 <script src="notes.js"></script>
 <script src="timer.js"></script>
 <script src="rec.js"></script>
+<script src="stats.js"></script>
 <script src="punct.js"></script><script src="hand.js"></script>
 <script src="lock.js"></script>
 <script src="bar.js"></script>
