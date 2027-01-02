@@ -14,7 +14,13 @@ function openFind(){if(!R.doc)return toast('Open a paper first.');let cur=-1,lis
 $('#findbtn').onclick=()=>$('#side').classList.contains('open')&&$('#side h3')?.textContent==='Find in this paper'?closeSide():openFind();
 
 // ---- a question about a part of the page, for Claude, Gemini or another app. No page can attach a picture there by itself, so the question stands on the picture: one paste brings both
-const ASKQ='Please explain this in simpler, plain English, with some examples.';
+// short questions to choose from. Each one names a length and forbids the rest, because otherwise the answer is a lecture
+const ASKEND=' Keep the economics terms correct and consistent. Only about this part: no introduction, no headings, no background, no follow-up question.';
+const ASKS=[['Explain','Explain this in simple, plain English. Say in a few words what each difficult term means, and give one short example. At most 120 words.'+ASKEND],
+  ['Main point','Give me only the main point of this, in 2 or 3 short, simple sentences.'+ASKEND],
+  ['Example','Explain this through one short example with simple, made-up numbers, and say in one sentence what it shows. At most 100 words.'+ASKEND],
+  ['Terms','List only the difficult economics terms in this, at most 6. One line for each: the term, then what it means here in simple English. Nothing else.'],
+  ['Table or formula','Help me read this table, figure or formula: what it measures and in which units, what the symbols or columns mean, and the one main result. Short points, at most 120 words.'+ASKEND]],ASKQ=ASKS[0][1];
 function askPicture(cv,q,src){const w=Math.max(cv.width,1000),f=Math.round(w/34),pad=Math.round(f*.8),c=h('canvas'),g=c.getContext('2d'),font='600 '+f+'px system-ui,sans-serif',small=Math.round(f*.7),sf=small+'px system-ui,sans-serif';
   const wrap=(s,fo)=>{const o=[];g.font=fo;for(const part of s.split('\n')){let l='';for(const x of part.split(/\s+/)){const t=l?l+' '+x:x;if(l&&g.measureText(t).width>w-2*pad){o.push(l);l=x}else l=t}o.push(l)}return o},lines=wrap(q,font),foot=wrap(src,sf);
   const top=pad*2+lines.length*Math.round(f*1.35);c.width=w;c.height=top+cv.height+foot.length*Math.round(small*1.35)+pad*2;g.fillStyle='#fff';g.fillRect(0,0,w,c.height);g.fillStyle='#e6f2ea';g.fillRect(0,0,w,top-Math.round(pad/2));g.fillStyle='#111';g.textBaseline='top';g.font=font;lines.forEach((l,i)=>g.fillText(l,pad,pad*.8+i*Math.round(f*1.35)));
@@ -23,7 +29,7 @@ function askPicture(cv,q,src){const w=Math.max(cv.width,1000),f=Math.round(w/34)
 function fullSource(ref,n){const r=ref&&S.refs.get(ref);return r?.title?'Source: '+cite(r)+'. “'+r.title.slice(0,220)+'”'+(r.venue?', '+r.venue.slice(0,90):'')+', p. '+printed(n):''}
 /** the words inside the box: Claude takes them from the link, so there the question is complete without the picture too */
 async function partText(doc,n,[L,T0,W,H]){try{const v=(await doc.getPage(n)).getViewport({scale:1}),x0=L*v.width,x1=(L+W)*v.width;return(await pageLines(n,doc)).filter(l=>{const y=l.y+l.z/2/v.height;return y>T0&&y<T0+H&&Math.min(x1,l.x+l.w)-Math.max(x0,l.x)>Math.min(l.w,x1-x0)*.4}).map(l=>l.t).join('\n').slice(0,1800)}catch{return''}}
-function askPart(cv,src,words){const q=h('textarea',{id:'askq',rows:2,'aria-label':'Your question'});q.value=S.settings.askq||ASKQ;const say=h('p',{class:'hint',role:'status'},'“Copy for AI” copies the picture with your question and the source on it, and opens nothing: tap the small Gemini, paste and send. “Open” copies the same and opens the app. “Copy text” copies only words.');
+function askPart(cv,src,words){const q=h('textarea',{id:'askq',rows:4,'aria-label':'Your question',oninput(){mark()}}),picks=ASKS.map(([n,t])=>h('button',{type:'button',onclick(){q.value=t;mark();text()}},n)),mark=()=>picks.forEach((b,i)=>b.setAttribute('aria-pressed',String(q.value.trim()===ASKS[i][1])));q.value=S.settings.askq||ASKQ;mark();const say=h('p',{class:'hint',role:'status'},'Choose a question or write your own. “Copy for AI” copies it with the picture and the source, and closes this box: tap the small Gemini, paste and send.');
   const text=()=>{const t=q.value.trim().slice(0,600)||ASKQ;if(t!==(S.settings.askq||ASKQ))setting({askq:t===ASKQ?null:t});return t},whole=t=>t+'\n\n'+src+(words?'\n\nText of this part:\n'+words:'');
   // Gemini: kept as it was first made, because only this way did it open in the small window of the tablet. A plain link, and a link that names the app, both opened a large page. The picture carries the question and the source
   const open=(who,url)=>h('button',{type:'button','data-ask':who,async onclick(e){const b=e.currentTarget;b.disabled=true;let ok=false;const t=text();try{const pic=await askPicture(cv,t,src);await Promise.race([navigator.clipboard.write([new ClipboardItem({'image/png':pic})]),new Promise((_,no)=>setTimeout(()=>no(Error('slow')),2500))]);ok=true}catch(err){console.warn('ask',err)}
@@ -35,7 +41,7 @@ function askPart(cv,src,words){const q=h('textarea',{id:'askq',rows:2,'aria-labe
   // Claude reads the text from the link and gets the picture by the clipboard: first the copy, then the page, because a page in the background may not copy
   const cla=h('button',{type:'button','data-ask':'Claude',async onclick(){cla.disabled=true;let ok=false;const t=text();try{await Promise.race([askPicture(cv,t,src).then(p=>navigator.clipboard.write([new ClipboardItem({'image/png':p})])),new Promise((_,no)=>setTimeout(()=>no(Error('slow')),2500))]);ok=true}catch(err){console.warn('ask',err)}
     cla.disabled=false;toast(ok?'Picture copied. Paste it in Claude.':'The picture could not be copied here. Claude opens with the text.');const a=ext('https://claude.ai/new?q='+encodeURIComponent(whole(t)),'Claude');a.hidden=true;document.body.append(a);a.click();a.remove()}},'Open Claude');
-  return h('div',{class:'askbox'},h('h4',{},'Ask about it'),q,h('div',{class:'row',style:'justify-content:flex-start'},gem,cla,only,ready),say)}
+  return h('div',{class:'askbox'},h('h4',{},'Ask about it'),h('div',{class:'row asks',role:'group','aria-label':'Ready questions'},picks),q,h('div',{class:'row',style:'justify-content:flex-start'},gem,cla,only,ready),say)}
 
 // ---- a picture of a table or figure
 let snip=null;
