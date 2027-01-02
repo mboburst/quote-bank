@@ -16,9 +16,9 @@ $('#findbtn').onclick=()=>$('#side').classList.contains('open')&&$('#side h3')?.
 // ---- a question about a part of the page, for Claude, Gemini or another app. No page can attach a picture there by itself, so the question stands on the picture: one paste brings both
 // short questions to choose from. Each one names a length and forbids the rest, because otherwise the answer is a lecture
 const ASKEND=' Keep the economics terms correct and consistent. Only about this part: no introduction, no headings, no background, no follow-up question.';
-const ASKS=[['Explain','Explain this in simple, plain English. Say in a few words what each difficult term means, and give one short example. At most 120 words.'+ASKEND],
+const ASKS=[['Explain','Explain this in simple, plain English. Start with the main point in one sentence, then explain only what is needed to understand it. Say in a few words what a difficult term means. Use one short example at most, from the same topic, and link it back to the main point. At most 120 words.'+ASKEND],
   ['Main point','Give me only the main point of this, in 2 or 3 short, simple sentences.'+ASKEND],
-  ['Example','Explain this through one short example with simple, made-up numbers, and say in one sentence what it shows. At most 100 words.'+ASKEND],
+  ['Example','Start with the main point of this in one sentence. Then give only one short example, from the same topic, with simple made-up numbers, and end with what it shows about the main point. At most 100 words.'+ASKEND],
   ['Terms','List only the difficult economics terms in this, at most 6. One line for each: the term, then what it means here in simple English. Nothing else.'],
   ['Table or formula','Help me read this table, figure or formula: what it measures and in which units, what the symbols or columns mean, and the one main result. Short points, at most 120 words.'+ASKEND]],ASKQ=ASKS[0][1];
 function askPicture(cv,q,src){const w=Math.max(cv.width,1000),f=Math.round(w/34),pad=Math.round(f*.8),c=h('canvas'),g=c.getContext('2d'),font='600 '+f+'px system-ui,sans-serif',small=Math.round(f*.7),sf=small+'px system-ui,sans-serif';
