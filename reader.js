@@ -23,7 +23,7 @@ async function openFile(f,ref){if(!f)return;go('reader');closeShelf();const into
   const blob=new Blob([buf],{type:'application/pdf'});await local('put',ref,blob);
   const old=S.reading.get(ref)||{};let asset=null;
   if(files){toast('Keeping a copy for your other devices...');try{asset=(await files.upload(blob,{type:'application/pdf'})).id;toast('Paper kept in your library')}catch(e){toast(e.code==='too_large'?'This PDF is over 32 MB, so it opens only on this device.':e.code==='quota_or_state'?'PDF storage is full, so this paper opens only on this device.':'The copy was not stored, so this paper opens only on this device.')}}
-  const rec={...old,...(into&&!old.folder&&{folder:into}),name:f.name,pages:doc.numPages,last:old.last||R.cur};if(asset){rec.asset=asset}
+  const rec={...old,...(into&&!old.folder&&{folder:into}),name:f.name,pages:doc.numPages,last:old.last||R.cur,...(!old.pages?{seen:''}:old.pages!==doc.numPages&&readPart(old).pct===100&&{seen:'1-'+doc.numPages})};if(asset){rec.asset=asset}
   S.reading.set(ref,rec);await put('reading/'+ref,rec).catch(()=>{});
   if(asset&&old.asset&&old.asset!==asset)files.delete(old.asset).catch(()=>{});
   drawReaderBar()}
@@ -46,7 +46,7 @@ async function matchRef(doc,f){const meta=await doc.getMetadata().catch(()=>null
       h('button',{type:'button',class:'main',async onclick(){const r=await frontOf(doc).catch(()=>({}));if(!done)manual(r)}},'Fill in from page one'))));
     d.onclose=()=>{if(!done)res(null)};d.showModal()})}
 async function openRef(id,page){if(String(id).startsWith('note-'))return openNote(id.slice(5),page);closeShelf();go('reader');if(R.ref===id&&R.doc){if(page)toPage(page);return}
-  const rd=S.reading.get(id);if(!rd)return;readerEmpty('Opening '+cite(S.refs.get(id))+'...');
+  let rd=S.reading.get(id);if(!rd)return;if(rd.seen==null&&rd.pages)S.reading.set(id,rd={...rd,seen:seenText(rd)});readerEmpty('Opening '+cite(S.refs.get(id))+'...');
   let blob=await local('get',id);
   if(!blob&&rd.asset){try{if(HOST)blob=await HOST.file(rd.asset);else{const r=await fetch('/_blob/'+rd.asset);if(!r.ok)throw 0;blob=await r.blob()};local('put',id,blob)}catch{blob=null}}
   if(!blob){readerEmpty('This paper is not on this device');$('#rempty .empty').append(h('button',{class:'main',onclick(){pickPdf(id)}},'Choose the PDF again'));return}
@@ -98,6 +98,12 @@ function sentenceOf(range){const tl=(range.startContainer.nodeType===3?range.sta
   const raw=r=>{let t='';walk(r,(n,a,b)=>{t+=n?n.data.slice(a,b):'\n'});return t};const flat=t=>t.replace(/(\p{L})[-\u00ad]\s*\n\s*(\p{Ll})/gu,'$1$2').replace(/\s+/g,' ');const A=flat(raw(pre)).slice(-400),B=flat(raw(post)).slice(0,400);const s=A.match(/(?:^|[.!?]\s)([^.!?]*(?:\.(?!\s)[^.!?]*)*)$/)?.[1]??A,e=B.match(/^.*?[.!?](?=\s|$)/)?.[0]??B;return(s+range.toString()+e).trim().slice(0,600)}
 
 // ---- place and reading time
+// pages that were read, as 1-15,20: a page counts after 15 seconds on it. Files from before this was counted begin with the page where the person stopped
+const pageSet=s=>{const o=new Set;for(const x of String(s||'').split(',')){const[a,b]=x.split('-').map(Number);for(let i=a;i>0&&i<=(b||a)&&i<1e4;i++)o.add(i)}return o};
+const pageRuns=o=>{const l=[...o].sort((a,b)=>a-b),out=[];for(const n of l){const z=out.at(-1);if(z&&z[1]===n-1)z[1]=n;else out.push([n,n])}return out.map(([a,b])=>a===b?a:a+'-'+b).join(',')};
+const seenText=r=>r.seen??(r.pages>1&&r.last>1?'1-'+(r.last>=r.pages?r.pages:r.last-1):'');
+const readPart=r=>{const n=[...pageSet(seenText(r))].filter(i=>i<=(r.pages||0)).length;return{n,pct:n?Math.max(1,Math.floor(n/r.pages*100)):0}};
+let onPage=['',0];setInterval(()=>{const r=S.reading.get(R.ref);if(!r||!R.doc||!vis('reader')||document.hidden||$('#shelfbox')||Date.now()-lastAct>12e4&&!reading)return;const key=R.ref+'|'+R.cur;if(onPage[0]!==key)onPage=[key,0];if(++onPage[1]!==3)return;const o=pageSet(seenText(r));if(o.has(R.cur)&&r.seen!=null)return;o.add(R.cur);S.reading.set(R.ref,{...r,seen:pageRuns(o)});unsaved||=1},5e3);
 let scT,lastAct=0;
 const saveReading=()=>{if(R.ref&&S.reading.has(R.ref)&&S.ready.reading)put('reading/'+R.ref,S.reading.get(R.ref)).catch(()=>{})};
 box.addEventListener('scroll',()=>{lastAct=Date.now();if(!R.doc||!box.clientHeight)return;const mid=box.scrollTop+box.clientHeight*.4;let lo=0,hi=R.pages.length-1;while(lo<hi){const m=(lo+hi+1)>>1;R.pages[m].e.offsetTop<=mid?lo=m:hi=m-1}R.cur=lo+1;$('#rpage').textContent=R.cur+' / '+R.pages.length;if(R.cur===R.pages.length&&R.pages.length>1)nudge();

@@ -144,7 +144,8 @@ const GAP=[0,1,3,7,16,35];
 const addDays=n=>{const d=new Date;d.setDate(d.getDate()+n);return today(d)};
 const due=()=>[...S.words].filter(([,w])=>(w.due||'')<=today());
 // every word of a meaning can be pressed too: its own meaning opens in the same box, with a way back
-const gTranslate=t=>ext('https://translate.google.com/?sl=en&tl=uz&op=translate&text='+encodeURIComponent(t),'Google Translate');
+// this address fills in the word in a browser and is the one the Android app knows. The word is copied too, in case the app opens empty
+const gTranslate=t=>{const a=ext('https://translate.google.com/m/translate?sl=en&tl=uz&q='+encodeURIComponent(t),'Google Translate');a.addEventListener('click',()=>{navigator.clipboard?.writeText(t).then(()=>toast('“'+t+'” is copied too. Paste it if Google Translate opens empty.')).catch(()=>{})});return a};
 const pressable=(text,go)=>String(text||'').split(/([A-Za-zÀ-ž][A-Za-zÀ-ž'’-]*[A-Za-zÀ-ž])/).map((x,i)=>i%2?h('span',{class:'wd1',onclick(e){e.stopPropagation();go(x,text)}},x):x);
 const bankWord=t=>[...S.words.values()].find(w=>norm(w.word)===norm(t)||norm(w.raw)===norm(t));
 /** box: what is filled; back: {word, show} of the meaning before; o: ref, wrap (the card has a frame of its own), close, moved (the box may stand somewhere else now) */
