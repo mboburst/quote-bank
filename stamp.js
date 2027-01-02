@@ -2,7 +2,7 @@
 // Writes highlights, underlines, handwriting, saved passages, looked-up words and comments into a copy of the PDF.
 // The page uses it for OneDrive, and tools/stamp.js for the daily copy to Google Drive. The original PDF is never changed.
 const stampPdf=(()=>{
-  const HL={red:'f4a097',green:'bdf394',yellow:'fbe983',blue:'a9d6ff',purple:'dcbffa'},UL={red:'d9402f',green:'3f9a3a',yellow:'d1a300',blue:'2f7fd1',purple:'8a4fd8'},INK={black:'1a1a1a',red:'b03a2e',blue:'3553a4',green:'2f7d52',purple:'6d28d9'};
+  const set=typeof colourSet==='function'?colourSet:require('./colours.js').colourSet,HL=set('hl',1),UL=set('hl',3),INK=set('pen',1);
   const n=x=>+(+x).toFixed(3),rgb=c=>[0,2,4].map(i=>n(parseInt(c.slice(i,i+2),16)/255)).join(' ');
   // everything is drawn as the screen shows it: thousandths of the page width, from the top left. This turns it to the page, also when the page is rotated
   const frame=p=>{const b=p.getCropBox(),r=((p.getRotation().angle%360)+360)%360,side=r%180!==0,s=(side?b.height:b.width)/1000,H=(side?b.width:b.height)/s,{x,y,width:w,height:h}=b;

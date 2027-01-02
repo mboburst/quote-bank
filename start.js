@@ -96,7 +96,7 @@ function listen(){
     S.refs=new Map;S.chunks=new Map;S.chunkOf=new Map;
     for(const d of s.docs){const it=d.data().items||{};S.chunks.set(d.id,Object.keys(it).length);for(const[k,r]of Object.entries(it)){S.refs.set(k,r);S.chunkOf.set(k,d.id)}}
     ok('library',s);zotAuto()},err);
-  db.doc('meta/settings').onSnapshot(s=>{S.settings={...(s.data()||{})};ok('meta',s);zotAuto()},err);
+  db.doc('meta/settings').onSnapshot(s=>{S.settings={...(s.data()||{})};ok('meta',s);drawTools();zotAuto()},err);
 }
 
 (async()=>{

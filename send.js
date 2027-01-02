@@ -20,7 +20,7 @@ const sealPdf=(()=>{
     return doc.save({useObjectStreams:false,addDefaultPage:false,updateFieldAppearances:false})}})();
 
 // ---- the file
-const sendName=k=>{const t=k.startsWith('note-')?S.notes.get(k.slice(5)).title:cite(S.refs.get(k))+' '+(S.refs.get(k).title||'').slice(0,90);return(t.replace(/[\\/:*?"<>|[\]\n\r\t]+/g,' ').replace(/\s+/g,' ').replace(/^[. ]+|[. ]+$/g,'').slice(0,120)||'Paper')+'.pdf'};
+const sendName=k=>{const t=k.startsWith('note-')?S.notes.get(k.slice(5)).title:!S.refs.has(k)?(S.reading.get(k)?.name||'Paper').replace(/\.pdf$/i,''):cite(S.refs.get(k))+' '+(S.refs.get(k).title||'').slice(0,90);return(t.replace(/[\\/:*?"<>|[\]\n\r\t]+/g,' ').replace(/\s+/g,' ').replace(/^[. ]+|[. ]+$/g,'').slice(0,120)||'Paper')+'.pdf'};
 const paperBlob=async id=>{const r=S.reading.get(id)||{};let b=await pdfBlob(id,r);if(!b&&r.asset&&!HOST){const f=await fetch('/_blob/'+r.asset).catch(()=>null);b=f?.ok?await f.blob():null}if(!b)throw{say:'This paper is not on this device. Open it once, then send it.'};return b};
 /** opt: notes (with what the person wrote), edit (others may change that) */
 async function sendFile(k,{notes,edit}){const pdf=b=>new Blob([b],{type:'application/pdf'}),note=k.startsWith('note-')&&k.slice(5);
@@ -30,16 +30,23 @@ async function sendFile(k,{notes,edit}){const pdf=b=>new Blob([b],{type:'applica
   catch(e){if(!/encrypted/i.test(e?.message||''))throw e;if(!notes)return b;throw{say:'The publisher locked this PDF, so your notes cannot be added to it. You can send it without notes.'}}}
 
 // ---- the window. The file is made first, because the device opens its list of apps only straight after a press
+const plainName=n=>(n.replace(/\.pdf$/i,'').normalize('NFKD').replace(/[^A-Za-z0-9 -]+/g,'').replace(/\s+/g,' ').trim().slice(0,60)||'Paper')+'.pdf';
 const canSend=f=>{try{return!!navigator.canShare?.({files:[f]})}catch{return false}};
-function sendPdf(k){if(!k||!(k.startsWith('note-')?S.notes.has(k.slice(5)):S.refs.has(k)))return;const note=k.startsWith('note-'),has=note||!!marksSig(marksOf(k,c=>[...S[c]]));let o={notes:true,edit:false};try{o={...o,...JSON.parse(localStorage.getItem('qb-send'))}}catch{}if(!has)o.notes=false;
-  const name=sendName(k),done={},say=h('p',{class:'hint',role:'status'}),go1=h('button',{type:'button',class:'main'},icon(ICO.send),' Send'),keep=h('button',{type:'button'},'Save on this device'),sets=h('div',{});let now=0,file=null;
+function sendPdf(k){if(!k||!(k.startsWith('note-')?S.notes.has(k.slice(5)):S.refs.has(k)||S.reading.has(k)))return toast('Open a paper or a note first.');const note=k.startsWith('note-'),has=note||!!marksSig(marksOf(k,c=>[...S[c]]));let o={notes:true,edit:false};try{o={...o,...JSON.parse(localStorage.getItem('qb-send'))}}catch{}if(!has)o.notes=false;
+  const name=sendName(k),done={},say=h('p',{class:'hint',role:'status'}),go1=h('button',{type:'button',class:'main'},icon(ICO.send),' Send'),keep=h('button',{type:'button'},'Save on this device'),sets=h('div',{});let now=0,file=null,tries=0;
   const pick=(label,key,l)=>h('div',{class:'pick2',role:'group','aria-label':label},l.map(([v,t,s])=>h('button',{type:'button','aria-pressed':String(o[key]===v),'data-v':key+'-'+v,onclick(){if(o[key]===v)return;o[key]=v;try{localStorage.setItem('qb-send',JSON.stringify(has?o:{...o,notes:true}))}catch{}draw();make()}},h('b',{},t),h('small',{},s))));
   const draw=()=>fill(sets,!note&&has&&pick('What to send','notes',[[true,'With my notes','Highlights, handwriting and comments'],[false,'Without notes','The paper as it was']]),
     pick('Kind of PDF','edit',[[true,'Editable',o.notes||note?'Others can change or delete what you wrote':'Others can write on it'],[false,'Not editable','Locked. Others can only read, copy and print']]));
   const make=async()=>{const me=++now,key=o.notes+' '+o.edit;file=null;go1.disabled=keep.disabled=true;say.textContent='Making the PDF…';try{const b=done[key]||(done[key]=await sendFile(k,{...o}));if(me!==now)return;file=new File([b],name,{type:'application/pdf'});const mb=file.size/1048576,can=canSend(file),big=mb>49;
       go1.hidden=!can||big;go1.disabled=keep.disabled=false;keep.classList.toggle('main',go1.hidden);say.textContent='Ready, '+(mb<.1?'less than 0.1':mb.toFixed(1))+' MB.'+(big?' It is too large to send from here. Save it, then attach it.':can?'':' This browser cannot open the list of apps. Save it, then attach it.')}
     catch(e){if(me!==now)return;console.warn(e);say.textContent=e?.say||'The PDF could not be made. Check the connection and try again.'}};
-  go1.onclick=async()=>{if(!file)return;try{await navigator.share({files:[file],title:name.replace(/\.pdf$/,'')});$('#dlg').close()}catch(e){if(e.name==='AbortError')return;console.warn(e);say.textContent='The list of apps did not open. Save the file, then attach it.';keep.classList.add('main')}};
+  // Some tablets never open the list and say nothing, or call it "closed by the person" at once. So the window watches whether the page really went to the back
+  go1.onclick=async()=>{if(!file)return;const t0=Date.now(),me=now,f=tries%2?new File([file],plainName(name),{type:'application/pdf'}):file;let away=false,done=false;const left=()=>away=true;addEventListener('blur',left);document.addEventListener('visibilitychange',left);
+    const fail=why=>{if(done||me!==now)return;console.warn('share',why);tries++;keep.classList.add('main');say.textContent=why==='InvalidStateError'?'The browser is still busy with the last try. Save the PDF and attach it in your mail or chat app, or reload the page and press Send again.':'The list of apps did not open on this device ('+why+'). Press “Save on this device”, then attach the PDF in your mail or chat app. Or press Send once more: it then tries another way.'},
+      t=setTimeout(()=>{if(!away)fail('no answer')},3000);say.textContent='Opening the list of apps…';
+    try{await navigator.share({files:[f]});done=true;if(me===now)$('#dlg').close()}
+    catch(e){if(e.name==='AbortError'&&(away||Date.now()-t0>1500)){done=true;if(me===now)say.textContent='Ready.'}else fail(e.name)}
+    finally{clearTimeout(t);removeEventListener('blur',left);document.removeEventListener('visibilitychange',left)}};
   keep.onclick=async()=>{if(file&&await save(name,file)){$('#dlg').close();toast('PDF saved')}};
   draw();dialog({title:'Send as PDF',text:name.replace(/\.pdf$/,''),ok:'',node:h('div',{class:'sendbox'},sets,say,h('div',{class:'bar left'},go1,keep))}).then(()=>{now++;file=null});make()}
 $('#sendbtn').onclick=()=>sendPdf(openKey());

@@ -35,5 +35,5 @@ addEventListener('keydown',e=>{if($('#lock')||e.isComposing)return;const k=e.key
   if(k==='/'){e.preventDefault();return openBar()}if(k==='?'){return showKeys()}if(l==='g'){gAt=Date.now();return}if(l==='n'){e.preventDefault();return newNote()}if(k==='\\'){return toggleSplit()}
   if(!vis('reader')||!R.doc)return;const s=getSelection();
   if(l==='l')return $('#zlock').click();if(l==='m')return setMax(!isMax());if('hsw'.includes(l)&&l.length===1&&s.rangeCount&&!s.isCollapsed&&box.contains(s.anchorNode)){e.preventDefault();offer(s.getRangeAt(0));if(picked)act({h:'hl',s:'save',w:'word'}[l]);return}
-  if(/^[1-5]$/.test(k)){T.hl=Object.keys(HLS)[k-1];setTool('hl')}else if(k==='+'||k==='=')$('#zin').click();else if(k==='-')$('#zout').click()});
+  if(/^[1-5]$/.test(k)){T.hl=five('hl')[k-1];setTool('hl')}else if(k==='+'||k==='=')$('#zin').click();else if(k==='-')$('#zout').click()});
 $('#barbtn').onclick=()=>openBar();

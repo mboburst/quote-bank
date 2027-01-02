@@ -17,7 +17,7 @@ async function quickSave(range,cat){const g=grab(range),page=String(printed(g.hl
 {const bar=$('#selbar');let t=0,held=false,by=null;
   const b=(props,...k)=>h('button',{type:'button',...props},...k);
   window.drawPick=(words,sub)=>{bar.dataset.sub=sub||'';const box=document.getElementById('pages');bar.classList.toggle('dark',!!box?.classList.contains('night'));
-    if(sub==='hl')fill(bar,Object.keys(HLS).map(c=>b({class:'sw','data-c':c,'aria-label':'Highlight in '+HLS[c].toLowerCase(),title:HLS[c],'aria-pressed':String(c===T.hl)},h('i',{class:'hlc c-'+c}))));
+    if(sub==='hl')fill(bar,five('hl').map(c=>b({class:'sw','data-c':c,'aria-label':'Highlight in '+HLS[c].toLowerCase(),title:HLS[c],'aria-pressed':String(c===T.hl)},h('i',{class:'hlc c-'+c}))));
     else if(sub==='save')fill(bar,threeCats(picked?.range.toString()||'').map(c=>b({class:'pc','data-cat':c,title:catPath(c).join(' › ')},h('small',{},'Save in'),catName(c))),b({class:'pc other','data-a':'save'},'Other category'));
     else fill(bar,b({'data-a':'save',class:'more','aria-label':'Save passage. Hold for your last categories',title:'Save passage. Hold for your last categories'},icon(TOOLS.find(x=>x[0]==='save')[2])),
       b({'data-a':'hl',class:'more','aria-label':'Highlight. Hold for other colours',title:'Highlight. Hold for other colours'},icon(TOOLS.find(x=>x[0]==='hl')[2]),h('i',{class:'hlc c-'+T.hl})),

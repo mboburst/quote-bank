@@ -28,15 +28,15 @@ async function cutOut(x0,y0,x1,y1){const q=at((x0+x1)/2,(y0+y1)/2);if(!q)return 
 $('#snip').onclick=startSnip;
 
 // ---- read aloud with the voice of the device
-const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),canTalk=canSay||!!HOST;let saying=0,reading=false;const devHush=()=>{if(canSay)speechSynthesis.cancel()},hushNow=()=>{devHush();ownHush()};
+const canSay=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance),canTalk=canSay||!!HOST;let saying=0,reading=false;const devHush=()=>{if(canSay)speechSynthesis.cancel()},hushNow=()=>{devHush();ownHush();wordAu?.pause()};
 // the voice, speed and tone are kept on this device, because every device has its own voices
-const VO=(()=>{const d={v:'',rate:1,pitch:1};try{const o=JSON.parse(localStorage.getItem('qb-voice'))||{};if(typeof o.v==='string')d.v=o.v;for(const k of['rate','pitch'])if(o[k]>=.5&&o[k]<=2)d[k]=+o[k]}catch{}return d})();
+const VO=(()=>{const d={v:'',rate:1,pitch:1,w:'us'};try{const o=JSON.parse(localStorage.getItem('qb-voice'))||{};if(typeof o.v==='string')d.v=o.v;if(['us','gb','same'].includes(o.w))d.w=o.w;for(const k of['rate','pitch'])if(o[k]>=.5&&o[k]<=2)d[k]=+o[k]}catch{}return d})();
 let redo1=false;
 const voKey=v=>v.voiceURI+'|'+v.lang,voices=()=>canSay?[...new Map(speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang)).map(v=>[voKey(v),v])).values()]:[];
 const setVo=(o,again=true)=>{Object.assign(VO,o);try{localStorage.setItem('qb-voice',JSON.stringify(VO))}catch{}drawRate();if(!again||!reading)return;if('rate'in o&&ownRate())return;redo1=true;hushNow()};
 const voice=us=>{const v=voices(),mine=v.find(x=>voKey(x)===VO.v);return mine||us&&v.find(x=>/en[-_]US/i.test(x.lang))||v.find(x=>/en[-_]GB/i.test(x.lang)&&x.localService)||v.find(x=>x.localService)||v[0]||null};
 const say=(t,rate=VO.rate,us)=>ownSid()!=null?sayOwn(t,rate,us):devSay(t,rate,us);
-const devSay=(t,rate=VO.rate,us)=>!canSay?Promise.resolve(false):new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=voice(us);u.lang=(v?.lang||'en-GB').replace('_','-');if(v)u.voice=v;u.rate=rate;u.pitch=VO.pitch;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
+const devSay=(t,rate=VO.rate,us)=>!canSay?Promise.resolve(false):new Promise(ok=>{const u=new SpeechSynthesisUtterance(t),v=typeof us==='string'?null:us?.lang?us:voice(us);u.lang=(v?.lang||(typeof us==='string'?us:'en-GB')).replace('_','-');if(v)u.voice=v;u.rate=rate;u.pitch=VO.pitch;u.onend=()=>ok(true);u.onerror=e=>ok(e.error==='canceled'||e.error==='interrupted'?null:false);speechSynthesis.speak(u)});
 const SPEEDS=[.7,.85,1,1.2,1.5,1.8,2],speedName=r=>(+r.toFixed(2))+'×';
 function drawRate(){const b=$('#rate');b.hidden=!reading;b.textContent=speedName(VO.rate);b.setAttribute('aria-label','Reading speed '+speedName(VO.rate)+'. Tap for the next one')}
 const voLabel=v=>{let r='';try{r=new Intl.DisplayNames('en',{type:'region'}).of((v.lang.split(/[-_]/)[1]||'').toUpperCase())}catch{}const n=v.name.replace(/^Microsoft /,'').replace(/ Online \(Natural\)/,'').replace(/ - English.*$/,'').trim();return[r||v.lang,n+(v.localService?'':', needs internet')]};
@@ -48,8 +48,9 @@ function drawVoice(){const box=$('#voicebox');if(!canTalk)return fill(box);if(bo
   fill(box,h('h2',{},'Reading aloud'),h('p',{class:'hint'},'For the Listen buttons. Kept on this device.'),
     l.length||own.length?h('label',{class:'field'},'Voice',h('select',{id:'vo-v',onchange(e){setVo({v:e.target.value});if(!reading)try1()}},h('option',{value:''},'Automatic'),own.map(([g,o])=>h('optgroup',{label:g},o.map(opt))),[...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([r,g])=>h('optgroup',{label:own.length?'This device: '+r:r},g.map(opt))))):h('p',{},'This device shows no English voice to the page. Add one in the text-to-speech settings of the device, then open this page again.'),
     own.length>0&&h('p',{class:'hint'},'The voices with an accent are made on this device. They need one download of about 90 MB, then they work without internet. With them the speed always changes. Some voices of a device ignore it.'),
+    h('label',{class:'field'},'Accent for single words',h('select',{id:'vo-w',onchange(e){setVo({w:e.target.value},false);sayWord('schedule')}},[['us','American'],['gb','British'],['same','The voice above']].map(([k,t])=>h('option',{value:k,selected:k===VO.w},t)))),NET&&h('p',{class:'hint'},'A word is played from a recording in the free dictionary dictionaryapi.dev when there is one. Only that word is sent.'),
     range('vo-r','Speed','rate',.5,2,speedName),range('vo-p','Tone','pitch',.5,1.5,p=>p<.9?'lower':p>1.1?'higher':'normal'),
-    h('div',{class:'bar left'},h('button',{class:'main',onclick:try1},'Try it'),h('button',{class:'quiet',onclick(){setVo({v:'',rate:1,pitch:1});document.activeElement?.blur();drawVoice()}},'Back to normal')),
+    h('div',{class:'bar left'},h('button',{class:'main',onclick:try1},'Try it'),h('button',{class:'quiet',onclick(){setVo({v:'',rate:1,pitch:1,w:'us'});document.activeElement?.blur();drawVoice()}},'Back to normal')),
     l.some(v=>!v.localService)&&h('p',{class:'hint'},'A voice that needs internet sends the text to the company that makes it.'),hearBox())}
 if(canSay)speechSynthesis.addEventListener?.('voiceschanged',()=>{if(!$('#v-backup').hidden)drawVoice()});
 $('#rate').onclick=()=>{const n=SPEEDS.find(x=>x>VO.rate+.01)||SPEEDS[0];setVo({rate:n});if(vis('backup'))drawVoice();if(HOST&&ownSid()==null&&slowTold++<2)toast('Does the speed stay the same? Then this voice ignores it. The new voices do not.','Choose a voice',()=>{stopSaying();go('backup')})};let slowTold=0;
@@ -58,7 +59,16 @@ $('#rate').onclick=()=>{const n=SPEEDS.find(x=>x>VO.rate+.01)||SPEEDS[0];setVo({
 let PR=null;
 async function soundOf(word){if(!PR){PR=lib('dict/pron.js').then(()=>{const m=new Map;for(const l of window.PRON.split('\n')){const i=l.indexOf(' ');m.set(l.slice(0,i),l.slice(i+1))}window.PRON=null;return m}).catch(()=>{PR=null;return new Map})}const m=await PR,l=word.toLowerCase().replace(/[’]/g,"'").split(/[\s-]+/).filter(Boolean),o=l.map(w=>m.get(w));return l.length&&l.length<6&&o.every(Boolean)?'/'+o.join(' ')+'/':''}
 function sayBits(word){if(!word)return null;const s=h('span',{class:'ipa'});soundOf(word).then(t=>s.textContent=t);return h('span',{class:'snd'},s,canTalk&&h('button',{type:'button',class:'quiet say','aria-label':'Listen to '+word,onclick(e){e.stopPropagation();sayWord(word)}},'Listen'))}
-function sayWord(w){if(!canTalk)return;stopSaying();say(w,Math.min(1,VO.rate)*.9,true).then(r=>{if(r===false)toast('This device has no English voice. '+(HOST?'Choose one of the new voices in Settings.':''))})}
+// One word alone. The page's own voices are made for sentences: a speech recogniser understood only 6 of 10 single words.
+// So a word is first a recording of a person (dictionaryapi.dev, on the website), then a voice of the device with that accent, and the page's own voice last
+const WACC={us:['American',/^en[-_]US/i,'-us',24],gb:['British',/^en[-_]GB/i,'-uk',57]},wordClips=new Map;let wordAu=null;
+const recOf=(w,acc)=>{const k=w.toLowerCase().trim();if(!NET||!/^[a-z'’-]+$/.test(k)||!navigator.onLine)return null;if(!wordClips.has(k))wordClips.set(k,fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(k),{signal:AbortSignal.timeout(2500)}).then(r=>r.ok?r.json():r.status===404?[]:Promise.reject(Error('busy'))).then(l=>l.flatMap(x=>x.phonetics||[]).map(x=>String(x.audio||'').replace(/^\/\//,'https://')).filter(u=>/^https:\/\//.test(u))).catch(()=>{wordClips.delete(k);return[]}));return wordClips.get(k).then(l=>l.find(u=>u.toLowerCase().includes(WACC[acc][2]+'.'))||null)};
+const playRec=u=>new Promise(ok=>{const a=wordAu||(wordAu=new Audio);a.onended=()=>ok(true);a.onerror=()=>ok(false);a.src=u;a.playbackRate=Math.min(1,VO.rate);a.play().catch(()=>ok(false))});
+const wordVoice=acc=>{const l=voices().filter(v=>WACC[acc][1].test(v.lang)),mark=v=>(voKey(v)===VO.v?8:0)+(/natural|neural|premium|enhanced|siri/i.test(v.name)?4:0)+(/google/i.test(v.name)?2:0)+(v.localService?1:0);return l.sort((a,b)=>mark(b)-mark(a))[0]||null};
+async function sayWord(w){if(!canTalk)return;stopSaying();const n=saying,acc=WACC[VO.w]?VO.w:'',rate=Math.min(1,VO.rate)*.9,none=r=>{if(r===false)toast('This device has no English voice. '+(HOST?'Choose one of the new voices in Settings.':''))};if(!acc)return say(w,rate).then(none);
+  const url=NET?await recOf(w,acc):null;if(saying!==n)return;if(url&&await playRec(url)||saying!==n)return;
+  const r=await devSay(w,rate,wordVoice(acc)||WACC[acc][1].source.slice(1,3)+'-'+acc.toUpperCase());if(r!==false||saying!==n)return;
+  if(ownSid()!=null)return sayOwn(w,rate,acc==='us',WACC[acc][3]).then(none);none(false)}
 function stopSaying(){saying++;reading=false;noNow();hushNow();const b=$('#listen');face(b,'listen','Listen');b.setAttribute('aria-pressed','false');drawRate()}
 // short pieces, because browsers stop after about 15 seconds of one text
 // a full stop ends a piece only before a space, and not after "et al.", "e.g." or an initial

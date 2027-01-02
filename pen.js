@@ -1,14 +1,15 @@
 'use strict';
 // Pen tools for the reader: coloured highlighters, words, passages, handwriting, eraser, undo.
 const SVG='http://www.w3.org/2000/svg';
-const INKS={black:'#1a1a1a',red:'#b03a2e',blue:'#3553a4',green:'#2f7d52',purple:'#6d28d9'};
-const HLS={red:'Red',green:'Green',yellow:'Yellow',blue:'Blue',purple:'Purple'};
-const WIDTHS=[1.6,2.6,4.2],HWIDTHS=[10,18,32]; // thousandths of the page width; the middle highlighter covers one line of text
-const T={tool:'hl',hl:'yellow',ink:'red',w:1,hw:1,es:1,precise:false,u:false,tip:'r'};
-try{const o=JSON.parse(localStorage.getItem('qb-tool')||'{}');if(['sel','hl','word','save','pen','erase'].includes(o.tool))T.tool=o.tool;if(HLS[o.hl])T.hl=o.hl;if(INKS[o.ink])T.ink=o.ink;if(WIDTHS[o.w])T.w=o.w;if(HWIDTHS[o.hw])T.hw=o.hw;if(o.es>=0&&o.es<3)T.es=o.es;T.precise=!!o.precise;T.u=!!o.u;if(o.tip==='s')T.tip='s'}catch{}
+const INKS=colourSet('pen',1,'#'),HLS=colourSet('hl',0);
+// pmm, hmm: size of the pen and the highlighter in millimetres. hp: the size of the highlighter in each paper
+const T={tool:'hl',hl:'yellow',ink:'red',pmm:.55,hmm:3.8,hp:{},es:1,precise:false,u:false,tip:'r'};
+try{const o=JSON.parse(localStorage.getItem('qb-tool')||'{}'),mm=(v,k)=>v>=SIZES[k].min&&v<=SIZES[k].max;if(['sel','hl','word','save','pen','erase'].includes(o.tool))T.tool=o.tool;if(HLS[o.hl])T.hl=o.hl;if(INKS[o.ink])T.ink=o.ink;
+  T.pmm=mm(o.pmm,'pen')?o.pmm:[.35,.55,.9][o.w]||.55;T.hmm=mm(o.hmm,'hl')?o.hmm:[2.1,3.8,6.7][o.hw]||3.8;for(const[r,v]of Object.entries(o.hp||{}))if(mm(v,'hl'))T.hp[r]=v; // w and hw: the three sizes of earlier versions
+  if(o.es>=0&&o.es<3)T.es=o.es;T.precise=!!o.precise;T.u=!!o.u;if(o.tip==='s')T.tip='s'}catch{}
 const hlName=c=>HLS[c]||'';
 const ERASER=[7,16,32]; // radius in thousandths of the page width
-const refNow=()=>R.ref||noteKey()||'_tmp';
+const refNow=()=>R.ref||typeof noteKey==='function'&&noteKey()||'_tmp'; // notes.js comes later, and the toolbar is drawn before it
 
 // ---- documents that change with the pen: shown at once, stored after a short pause
 const dirty={ink:new Map,marks:new Map,passages:new Map,words:new Map};
@@ -30,22 +31,22 @@ const TOOLS=[['sel','Select','M6 3l12 9-5.500 1L16 19l-2.500 1.500-3-6L6 18z'],[
 TOOLS.push(['text','Type','M5 6.500V5h14v1.500|M12 5v14|M9 19h6']);
 const toolFits=k=>R.note?!['sel','word','save'].includes(k):k!=='text';
 let toolSig='';
-function drawTools(){const sig=JSON.stringify([T,!!past.length,!!future.length,!!R.note]);if(sig===toolSig)return;toolSig=sig;
+function drawTools(){if(S.ready.meta){if(!five('pen').includes(T.ink))T.ink=five('pen')[0];if(!five('hl').includes(T.hl))T.hl=five('hl')[0]}const sig=JSON.stringify([T,five('pen'),five('hl'),sizeMm('hl'),!!past.length,!!future.length,!!R.note]);if(sig===toolSig)return;toolSig=sig;
   const btn=(props,...k)=>h('button',{type:'button',...props},...k);
-  const sw=(set,cur,pick,cls)=>Object.keys(set).map(c=>btn({class:'sw '+cls,'aria-pressed':String(c===cur),'aria-label':cls==='hlc'?hlName(c):c,title:cls==='hlc'?hlName(c):c,onclick(){pick(c)}},h('i',{class:cls+' c-'+c})));
+  const sw=(k,cur,pick,cls)=>five(k).map((c,i)=>btn({class:'sw '+cls,'data-slot':k+' '+i,'aria-pressed':String(c===cur),'aria-label':k==='hl'?hlName(c):c,title:COLOURS[k][c][0]+'. Hold to choose another colour',onclick(){pick(c)}},h('i',{class:cls+' c-'+c})));
   fill($('#tools'),
     btn({class:'ico','aria-label':'Undo',title:'Undo',disabled:!past.length,onclick:undo},icon('M9 6L4 11l5 5|M4 11h10a5 5 0 010 10h-2')),
     btn({class:'ico','aria-label':'Redo',title:'Redo',disabled:!future.length,onclick:redo},icon('M15 6l5 5-5 5|M20 11H10a5 5 0 000 10h2')),
     h('span',{class:'sep'}),
     TOOLS.filter(x=>toolFits(x[0])).map(([k,n,d])=>btn({class:'tl','data-t':k,'aria-label':n,title:n,'aria-pressed':String(T.tool===k),onclick(){if(picked&&['hl','word','save'].includes(k)&&(k!=='word'||picked.range.toString().trim().split(/\s+/).length<=6))return act(k);setTool(k)}},icon(d),h('span',{},n))),
     !['sel','word','save'].includes(T.tool)&&h('span',{class:'sep'}),
-    T.tool==='hl'&&[sw(HLS,T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'tl','aria-pressed':String(T.u),'aria-label':'Underline',title:'Underline: draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},icon('M7 4v7a5 5 0 0010 0V4|M5 20h14')),
+    T.tool==='hl'&&[sw('hl',T.hl,c=>{T.hl=c;keepTool()},'hlc'),btn({class:'tl','aria-pressed':String(T.u),'aria-label':'Underline',title:'Underline: draw a line under the text instead of colouring it',onclick(){T.u=!T.u;keepTool()}},icon('M7 4v7a5 5 0 0010 0V4|M5 20h14')),
       !T.u&&btn({class:'tl tip','aria-label':T.tip==='r'?'Round ends. Tap for square':'Square ends. Tap for round',title:T.tip==='r'?'Round ends':'Square ends',onclick(){T.tip=T.tip==='r'?'s':'r';keepTool()}},icon(T.tip==='r'?'M8 8.500h8a3.500 3.500 0 010 7H8a3.500 3.500 0 010-7z':'M4.500 8.500h15v7h-15z')),
-      !T.u&&btn({class:'tl','aria-label':['Thin','Medium','Thick'][T.hw]+' highlighter. Tap to change',title:['Thin','Medium','Thick'][T.hw]+' highlighter',onclick(){T.hw=(T.hw+1)%3;keepTool()}},h('i',{class:'hbar',style:`height:${4+T.hw*6}px`}))],
+      !T.u&&sizeButton('hl')],
     T.tool==='erase'&&[ERASER.map((w,i)=>btn({class:'sw','aria-pressed':String(T.es===i),'aria-label':['Small','Medium','Large'][i]+' eraser',onclick(){T.es=i;keepTool()}},h('i',{class:'ring',style:`width:${10+i*8}px;height:${10+i*8}px`}))),
       btn({class:'opt','aria-pressed':String(T.precise),title:'Rub out only the part you touch',onclick(){T.precise=!T.precise;keepTool()}},T.precise?'Part of a line':'Whole line')],
-    T.tool==='text'&&sw(INKS,T.ink,c=>{T.ink=c;keepTool()},'inkc'),
-    T.tool==='pen'&&[sw(INKS,T.ink,c=>{T.ink=c;keepTool()},'inkc'),h('span',{class:'sep'}),WIDTHS.map((w,i)=>btn({class:'sw','aria-pressed':String(T.w===i),'aria-label':['Thin','Medium','Thick'][i]+' line',onclick(){T.w=i;keepTool()}},h('i',{class:'dot',style:`width:${3+i*3}px;height:${3+i*3}px`})))]);
+    T.tool==='text'&&sw('pen',T.ink,c=>{T.ink=c;keepTool()},'inkc'),
+    T.tool==='pen'&&[sw('pen',T.ink,c=>{T.ink=c;keepTool()},'inkc'),h('span',{class:'sep'}),sizeButton('pen')]);
   box.dataset.tool=T.tool;box.dataset.hl=T.hl}
 function keepTool(){try{localStorage.setItem('qb-tool',JSON.stringify(T))}catch{}drawTools()}
 function setTool(t){T.tool=t;$('#ering')?.remove();hideSel();hideBubble();closeMarks();endInk();keepTool()}
@@ -77,9 +78,9 @@ function closeMarks(){if(!M.length)return;M=[];drawMarkBar();drawHL()}
 const inOrder=ids=>ids.map(id=>[id,S.marks.get(id)]).filter(x=>x[1]).sort(([,a],[,b])=>a.hl[0].p-b.hl[0].p||(Math.abs(a.hl[0].r[0][1]-b.hl[0].r[0][1])>.006?a.hl[0].r[0][1]-b.hl[0].r[0][1]:a.hl[0].r[0][0]-b.hl[0].r[0][0]));
 // highlights that follow each other directly in the paper, like the lines of one sentence, are joined without [...]
 function joinText(ms){let out='',was=null;const page=new Map,all=n=>{if(!page.has(n))page.set(n,squash(R.pages[n-1]?.tl?.textContent||''));return page.get(n)};for(const m of ms){if(!m.text)continue;const p=m.hl[0].p,next=was&&was.hl.at(-1).p===p&&all(p).includes(squash(was.text)+squash(m.text));out=!out?m.text:next?tidy(out+'\n'+m.text):out+' [...] '+m.text;was=m}return out}
-function drawMarkBar(){const b=$('#markbar');b.hidden=!M.length;if(!M.length)return;if(M.length===1&&S.marks.get(M[0])?.ty){const id=M[0],m=S.marks.get(id);return fill(b,h('span',{class:'swrow'},Object.keys(INKS).map(c=>h('button',{class:'sw','aria-label':'Make it '+c,'aria-pressed':String(m.color===c),onclick(){commit([['marks',id,m,{...m,color:c}]]);drawMarkBar()}},h('i',{class:'inkc c-'+c})))),
+function drawMarkBar(){const b=$('#markbar');b.hidden=!M.length;if(!M.length)return;if(M.length===1&&S.marks.get(M[0])?.ty){const id=M[0],m=S.marks.get(id);return fill(b,h('span',{class:'swrow'},fiveAnd('pen',m.color).map(c=>h('button',{class:'sw','aria-label':'Make it '+c,'aria-pressed':String(m.color===c),onclick(){commit([['marks',id,m,{...m,color:c}]]);drawMarkBar()}},h('i',{class:'inkc c-'+c})))),
     h('button',{class:'main',onclick(){typeAt(0,0,id)}},'Edit'),h('button',{onclick(){saveMarks([[id,m]],m.text)}},'Add to passages'),h('button',{onclick(){copy(m.text,'Text')}},'Copy'),h('button',{class:'bad',onclick(){M=[];commit([['marks',id,m,null]]);drawMarkBar()}},'Delete'),h('button',{class:'quiet',onclick:closeMarks},'Close'))}const list=inOrder(M),saved=M.length===1&&[...S.passages].find(([,p])=>(p.marks||[]).includes(M[0]))?.[0],text=joinText(list.map(x=>x[1])),o=!saved&&text&&overlapOf({text,ref:R.ref}),wide=o&&/grows|part/.test(o.how);
-  fill(b,h('span',{class:'swrow'},Object.keys(HLS).map(c=>h('button',{class:'sw','aria-label':'Make it '+hlName(c),'aria-pressed':String(list.every(x=>x[1].color===c)),onclick(){commit(list.map(([id,m])=>['marks',id,m,{...m,color:c}]));drawMarkBar()}},h('i',{class:'hlc c-'+c})))),
+  fill(b,h('span',{class:'swrow'},fiveAnd('hl',...list.map(x=>x[1].color)).map(c=>h('button',{class:'sw','aria-label':'Make it '+hlName(c),'aria-pressed':String(list.every(x=>x[1].color===c)),onclick(){commit(list.map(([id,m])=>['marks',id,m,{...m,color:c}]));drawMarkBar()}},h('i',{class:'hlc c-'+c})))),
     saved?h('button',{class:'main',onclick(){M=[];drawMarkBar();editPassage(saved)}},'Open passage'):o&&!wide?h('button',{class:'main',onclick(){M=[];drawMarkBar();drawHL();editPassage(o.id)}},'Open saved passage'):[wide&&h('button',{class:'main',onclick(){const d=markDraft(list,text);M=[];drawMarkBar();widen(o,d)}},'Update saved passage'),text&&h('button',{class:wide?'':'main',onclick(){saveMarks(list,text)}},wide?'Save as a new one':M.length>1?'Save '+M.length+' as one passage':'Save as passage')],
     text&&h('button',{onclick(){copy(text,'Text')}},'Copy'),
     h('button',{class:'bad',onclick(){const l=list;M=[];commit(l.map(([id,m])=>['marks',id,m,null]));drawMarkBar()}},'Delete'),h('button',{class:'quiet',onclick:closeMarks},'Close'),
@@ -137,7 +138,7 @@ function drawGlow(p,n,list,saved){const ms=list.filter(([,m])=>m.s&&m.hl[0]?.p==
 function drawInk(n){const p=R.pages[n-1];if(!p?.ink)return;for(const v of[p.ink,p.glow])v.setAttribute('viewBox',`0 0 1000 ${1000*p.h/p.w}`);const want=inkOf(n).flatMap(([,k])=>unpack(k)),had=p.lines||(p.lines=[]);let i=0;while(i<had.length&&i<want.length&&had[i].raw===want[i].raw)i++;for(const x of had.splice(i))x.el.remove();const fresh=want.slice(i).map(s=>({raw:s.raw,t:s.t,g:s.g,el:strokeEl(s)}));had.push(...fresh);$('.insel',p.ink)?.remove();for(const x of fresh)(x.g?p.glow:p.ink).append(x.el);if(line?.p===n)(line.g?p.glow:p.ink).append(line.el);const k=I?.sel&&I.p===n&&S.ink.get(I.id);if(k){const[a,b,c,d]=inkBox(k),r=document.createElementNS(SVG,'rect');for(const[x,v]of Object.entries({x:a-8,y:b-8,width:c-a+16,height:d-b+16,rx:6,class:'insel'}))r.setAttribute(x,v);p.ink.append(r)}if(window.replayPaint)replayPaint(n)}
 const pt=(e,n,b=R.pages[n-1].e.getBoundingClientRect())=>{const k=1000/b.width;return[Math.round((e.clientX-b.left)*k*10)/10,Math.round((e.clientY-b.top)*k*10)/10]};
 function inkDown(e,g){clearTimeout(inkT);if(I?.sel)endInk();const q=at(e.clientX,e.clientY);if(!q?.p.ink)return;if(I&&(I.p!==q.n||I.done||JSON.stringify(S.ink.get(I.id)?.strokes||[]).length>90000))I=null;
-  const s={g:g&&(T.tip==='s'?'q':'h'),c:g?T.hl:T.ink,w:g?HWIDTHS[T.hw]:WIDTHS[T.w],a:pt(e,q.n)};line={...s,t:Math.floor(Date.now()/100).toString(36),p:q.n,el:strokeEl(s)};(g?q.p.glow:q.p.ink).append(line.el)}
+  const s={g:g&&(T.tip==='s'?'q':'h'),c:g?T.hl:T.ink,w:sizeW(g?'hl':'pen',q.p),a:pt(e,q.n)};line={...s,t:Math.floor(Date.now()/100).toString(36),p:q.n,el:strokeEl(s)};(g?q.p.glow:q.p.ink).append(line.el)}
 // the highlighter is always one straight line, in any direction. Less than 2 degrees off level or upright becomes exact, so a line of text is covered evenly
 function straight([x0,y0],[x,y]){const X=Math.abs(x-x0),Y=Math.abs(y-y0);return Y<X*.035?[x0,y0,x,y0]:X<Y*.035?[x0,y0,x0,y]:[x0,y0,x,y]}
 function inkMove(e){if(!line)return;if(line.g){line.a=straight(line.a,pt(e,line.p));line.el.setAttribute('d',pathOf(line.a));return}const c=e.getCoalescedEvents?.(),b=R.pages[line.p-1].e.getBoundingClientRect();for(const v of c?.length?c:[e]){const[x,y]=pt(v,line.p,b),a=line.a;if(Math.hypot(x-a[a.length-2],y-a[a.length-1])>.8)a.push(x,y)}if(!lineT)lineT=requestAnimationFrame(()=>{lineT=0;line?.el.setAttribute('d',pathOf(line.a))})}
@@ -159,7 +160,7 @@ const nearWord=k=>nearest(k,[...S.words].flatMap(([id,w])=>(w.spots||[]).filter(
 const nearPassage=k=>nearest(k,[...S.passages].filter(([,p])=>R.ref&&p.ref===R.ref&&p.hl).map(([id,p])=>[id,p.hl]),.06);
 // handwriting simply stays on the page. Tapping it with a finger or the mouse shows what can be done with it
 function askInk(id,n){clearTimeout(inkT);const k=S.ink.get(id);if(!k)return;const was=I?.sel&&I.p;I={id,p:n,sel:true};if(was&&was!==n)drawInk(was);drawInk(n);
-  if(glows(k)){const now=readStroke(k.strokes[0]).c;fill($('#inkbar'),Object.keys(HLS).map(c=>h('button',{type:'button',class:'sw hlc','aria-label':HLS[c],title:HLS[c],'aria-pressed':String(c===now),onclick(){const o=S.ink.get(id);if(!o)return endInk();commit([['ink',id,o,{...o,strokes:o.strokes.map(s=>s.replace(/^([hq])-\w+/,'$1-'+c))}]]);askInk(id,n)}},h('i',{class:'hlc c-'+c}))),h('button',{class:'bad',onclick(){endInk();commit([['ink',id,S.ink.get(id),null]])}},'Delete'),h('button',{class:'quiet',onclick:endInk},'Close'));$('#inkbar').hidden=false;return}
+  if(glows(k)){const now=readStroke(k.strokes[0]).c;fill($('#inkbar'),fiveAnd('hl',now).map(c=>h('button',{type:'button',class:'sw hlc','aria-label':HLS[c],title:HLS[c],'aria-pressed':String(c===now),onclick(){const o=S.ink.get(id);if(!o)return endInk();commit([['ink',id,o,{...o,strokes:o.strokes.map(s=>s.replace(/^([hq])-\w+/,'$1-'+c))}]]);askInk(id,n)}},h('i',{class:'hlc c-'+c}))),h('button',{class:'bad',onclick(){endInk();commit([['ink',id,S.ink.get(id),null]])}},'Delete'),h('button',{class:'quiet',onclick:endInk},'Close'));$('#inkbar').hidden=false;return}
   const wid=nearWord(k),w=S.words.get(wid),note=[...S.passages].find(([,p])=>p.ink===id)?.[0];I.word=wid;
   fill($('#inkbar'),note?h('button',{class:'main',onclick(){endInk();editPassage(note)}},'Open the note'):[w&&h('button',{class:'main',onclick(){useInk('word')}},'Add to the word “'+w.word+'”'),h('button',{class:w?'':'main',onclick(){useInk('note')}},R.note?'Add to passages':'Add to notes')],h('button',{class:'bad',onclick(){endInk();commit([['ink',id,S.ink.get(id),null]])}},'Delete'),h('button',{class:'quiet',onclick:endInk},'Close'));$('#inkbar').hidden=false}
 function endInk(){clearTimeout(inkT);const n=I?.sel&&I.p;I=null;$('#inkbar').hidden=true;if(n)drawInk(n)}
