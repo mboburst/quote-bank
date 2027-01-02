@@ -284,13 +284,11 @@ let maxT=0,maxTold=false;const peek=()=>{if(!isMax())return;$('#unmax').classLis
 function setMax(on){if(on===isMax())return;const n=R.cur,p=R.pages[n-1]?.e,y=p?(box.scrollTop-p.offsetTop)/p.offsetHeight:0;closeSide();hideSel();closeMarks();document.body.classList.toggle('max',on);if(R.doc){layout();for(const q of R.pages)if(q.near)paintPage(+q.e.dataset.p);if(p)box.scrollTop=p.offsetTop+y*p.offsetHeight}
   if(on){peek();maxTold||(maxTold=true,toast(matchMedia('(pointer:fine)').matches?'Press Esc to go back. The small button comes when you move the mouse.':'Tap the page with a finger to bring the small button back.'));document.documentElement.requestFullscreen?.({navigationUI:'hide'}).catch(()=>{})}else{clearTimeout(maxT);$('#unmax').classList.remove('on');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
 $('#maxi').onclick=()=>R.doc?setMax(true):toast('Open a paper first.');$('#unmax').onclick=()=>setMax(false);
-// a link to another tab or app makes the browser leave the full screen. The page then keeps its big form, and the first press after coming back fills the screen again
-let away=false,awayT=0,againOff=null;
+// a link to another tab or app makes the browser leave the full screen. The page then keeps its big form. It does not fill the screen again by itself: tablets go black for a moment at each change
+let away=false,awayT=0;
 addEventListener('click',e=>{if(e.target.closest?.('a[target=_blank]')){away=true;clearTimeout(awayT);awayT=setTimeout(()=>{if(!document.hidden)away=false},6e3)}},true);
 document.addEventListener('visibilitychange',()=>{clearTimeout(awayT);if(!document.hidden)awayT=setTimeout(()=>away=false,1500)});
-window.stillFull=big=>{if(!away&&!document.hidden)return false;againOff?.();const ON=['pointerup','mousedown','keydown'],off=()=>{for(const t of ON)removeEventListener(t,again,true);againOff=null};
-  function again(e){if(document.fullscreenElement||!big())return off();if(e.key==='Escape'||e.target.closest?.('#unmax,a[target=_blank]'))return;document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>{off();if(!big())document.exitFullscreen().catch(()=>{})},()=>{})}
-  for(const t of ON)addEventListener(t,again,true);againOff=off;return true};
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&isMax()&&!stillFull(isMax))toNormal()});addEventListener('hashchange',()=>{if(!vis('reader'))setMax(false)});
+window.stillFull=()=>away||document.hidden;
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&isMax()&&!stillFull())toNormal()});addEventListener('hashchange',()=>{if(!vis('reader'))setMax(false)});
 box.addEventListener('click',()=>{if(lastType!=='pen')peek()});box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!e.buttons)peek()});
 drawTools();
