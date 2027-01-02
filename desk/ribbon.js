@@ -113,7 +113,7 @@ export function ribbon(x) {
   /* ---------- full screen ---------- */
   const isWide = () => document.body.classList.contains('wmax'), wideBtn = tool('max', 'Full screen', () => wide(!isWide()), { class: 'last' });
   function wide(v) { if (v === isWide()) return; document.body.classList.toggle('wmax', v); wideBtn.replaceChildren(icon(v ? 'min' : 'max')); wideBtn.title = v ? 'Back to normal size' : 'Full screen'; wideBtn.setAttribute('aria-label', wideBtn.title); marking(null); if (v) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
-  on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) wide(false); }); on(window, 'hashchange', () => { if (location.hash !== '#writing') wide(false); });
+  on(document, 'fullscreenchange', () => { if (!document.fullscreenElement && isWide() && !window.stillFull?.(isWide)) wide(false); }); on(window, 'hashchange', () => { if (location.hash !== '#writing') wide(false); });
 
   /* ---------- tables ---------- */
   let sel = null, picking = null, over = h('i.cellsel', { hidden: true }); page.append(over);
