@@ -208,7 +208,8 @@ button.sw{width:40px;height:auto;border-radius:8px}#driveonly h2,#conn h2{font-s
 .hls i.ul{background:none!important;border-bottom:2.5px solid;border-radius:0;padding-block:0 1px}
 #hit{position:absolute;z-index:3;pointer-events:none;border-radius:6px;box-shadow:0 0 0 2px var(--turq);background:rgba(9,97,45,.1)}
 #snipper{position:absolute;inset:0;z-index:7;cursor:crosshair;touch-action:none;background:rgba(20,20,20,.06)}#snipper i{position:absolute;border:2px solid var(--turq);background:rgba(9,97,45,.1);border-radius:3px}
-.cutout{max-width:100%;max-height:46vh;border:1px solid var(--line);border-radius:6px;background:#fff}
+.askbox{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.askbox h4{margin:0 0 6px}.askbox textarea{width:100%;margin-bottom:8px}.askbox .hint{margin:8px 0 0}
+.cutout{max-width:100%;max-height:34vh;border:1px solid var(--line);border-radius:6px;background:#fff}
 #marklist #findq{width:100%}.mk.on{background:var(--wash)}#bubble .say{min-height:36px;margin-inline-start:4px;padding-inline:8px;font-size:15px}
 .cmt{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px}.cmt label{margin:0}.cmt textarea{grid-column:1/-1}.cmt textarea{field-sizing:content;min-height:44px;max-height:40vh}.cmt button{min-height:44px;margin-block:-11px;padding-inline:8px;font-size:15px}#cap .two2{align-items:start}.cmt button[aria-pressed=true]{color:var(--bad,#a3123a);font-weight:600}
 .snd{display:inline-flex;align-items:center;gap:4px;margin-inline-start:8px;vertical-align:middle}.ipa{color:var(--soft);font-family:Inter,"Segoe UI","Noto Sans",sans-serif;font-size:15px}.say{min-height:44px;margin-block:-10px;padding-inline:8px;font-size:15px}.play .snd{margin:0;justify-content:center}
